@@ -1,24 +1,33 @@
 # Contributing to JUnit Triage
 
-Start with a focused issue or pull request. Explain what changed, which JUnit producer emitted the report, what the CLI printed, and the exit status you expected. Include the tool and Python versions. If reporting a CI problem, note whether the reports were sharded, filtered, or collected after retries.
+Thanks for improving JUnit Triage. Check existing issues and pull requests before starting. Small changes can go straight to a focused pull request; discuss compatibility changes (identity matching, failure gates, JSON, or Action inputs) first.
 
-## Run the checks
+## Run locally
+
+Use Python 3.10+. Install the project and run the same core checks locally:
 
 ```bash
 python -m pip install -e .
-python -m unittest discover -s tests -v
-python -m compileall -q src tests
+python -m pip install ruff mypy coverage
+python -m ruff check .
+python -m mypy --strict src
+python -m coverage run --source=src/junit_triage -m unittest discover -s tests -v
+python -m coverage report
 ```
 
-Use Python 3.10 or later. Keep runtime dependencies at zero unless a discussed change has a concrete reason to add one.
+Follow the commands and versions pinned in [CI](.github/workflows/ci.yml) when reproducing a hosted failure. Keep runtime dependencies at zero. Developer and CI tooling do not count as runtime dependencies.
 
-## Add a regression test
+## Reporting and testing a regression
 
-1. Make the smallest synthetic XML reports that reproduce the issue. Never commit private CI logs, test names, credentials, or system output.
-2. Assert the exact behavior affected by the change: comparison category, rendered output, or process exit status.
-3. Run the test against the old implementation to confirm it fails, then run the full suite with the fix.
-4. Update the README if you change a CLI flag, an exit code, or output meant for users. Treat changes to the versioned JSON format as changes to a public interface.
+1. Make the smallest synthetic pair of reports that shows the behavior. Do not share private CI logs, test names, personal data or credentials.
+2. Include the JUnit producer, command, Python version, and expected versus actual category, output, or exit code. Note whether cases came from multiple shards or from retries.
+3. Add a test that fails before the fix. Cover both a nearby non-regression case and the boundary that originally failed. Use fixed inputs and deterministic ordering.
+4. Update the README for public behavior changes and add a changelog entry. Preserve compatibility or explain the migration for machine consumers.
 
-No report should become a quiet pass because it could not be read or because it was empty. Keep missing tests separate from resolved failures, and keep mixed retry outcomes visible without claiming that a test is flaky.
+Keep absent cases distinct from fixed failures. Mixed retries are evidence of multiple outcomes, not proof of flakiness. Invalid or empty XML must never silently pass, and new output paths must not copy diagnostic text into formats that previously excluded it.
 
-Pull requests should be easy to review. Avoid unrelated refactors and list the checks you actually ran.
+## Submit a pull request
+
+Create a feature branch, keep commits focused, and link the issue the PR resolves. Include the checks you actually ran and flag any checks you couldn't run. Changes to Action inputs, exit policies or report formats need matching documentation and regression tests.
+
+Report suspected vulnerabilities using [SECURITY.md](SECURITY.md), not a public issue.

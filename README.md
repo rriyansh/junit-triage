@@ -1,33 +1,45 @@
 # JUnit Triage
 
-**See what actually broke between two CI runs.** Compare baseline and current JUnit XML in one command to separate new failures from known failures and fixes. Run it locally or in CI without an account, an API key, or a history service.
+**Compare JUnit XML reports and see what broke between two CI runs.** JUnit Triage is a local CI test failure triage CLI. It separates new failures, known failures, fixes, and missing tests without a hosted service, credentials, or runtime dependencies.
 
 [![CI](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml)
-[![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-067a4b)](pyproject.toml)
+[![Latest release](https://img.shields.io/github/v/release/rriyansh/junit-triage)](https://github.com/rriyansh/junit-triage/releases)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## Why this exists
+## Quickstart: diff test results in CI or locally
 
-A red CI job tells you that something failed. It doesn't tell you whether your change introduced the failure, carried it forward, or fixed a different test. Instead of searching two sets of logs, compare the test reports directly and gate on new failures.
+Requires **Python 3.10+**. Install the tagged source release in your active environment:
 
-- **Compare two runs:** See new failures, failures present in both runs, and failures resolved in the current run.
-- **Check coverage gaps:** A test missing from the current report is not counted as fixed. Set `--fail-on-missing` when both runs should cover the same tests.
-- **See mixed outcomes:** Repeated records with both a pass and a failure or error are shown as mixed. That is an observation, not a diagnosis of flakiness; a passing retry doesn't hide a new failure.
-- **Use existing reports:** Pass multiple XML files per run for sharded CI. Get readable text, Markdown for a step summary, or versioned JSON for automation.
-- **Fail on bad input:** Malformed, truncated, or empty reports exit with an input error instead of making a broken comparison look green.
+```bash
+python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v0.2.0.tar.gz'
+junit-triage --base baseline.xml --head current.xml
+```
 
-## Quickstart
-
-Requires Python **3.10 or later**. From a checkout of this repository, run:
+Use reports from equivalent test commands and CI jobs on your base and head commits. For a runnable example, from a checkout of this repository:
 
 ```bash
 python -m pip install .
 junit-triage --base examples/baseline.xml --head examples/current.xml
 ```
 
+The checked-in fixtures intentionally exit **1**: there is one new failure, one known failure, one resolved failure, one missing case, and one case with mixed outcomes. The cases exercise the same comparison used in CI; they are not production metrics.
+
 <details>
-<summary>See the example output</summary>
+<summary>See the baseline/current fixture breakdown</summary>
+
+| Fixture case | Baseline | Current | Meaning |
+| --- | --- | --- | --- |
+| `rejects_expired_coupon` | Pass | Pass and failure | New failure; the passing retry does not hide it |
+| `handles_timeout` | Failure | Failure | Known failure; no detailed signature in either fixture |
+| `restores_cart` | Failure | Pass | Resolved failure |
+| `exports_receipt` | Pass | Absent | Missing from the current report, not a fix |
+| `validates_currency` | Absent | Pass | New passing case |
+
+</details>
+
+<details>
+<summary>See the actual terminal output</summary>
 
 ```text
 JUnit Triage
@@ -56,96 +68,203 @@ These cases passed and failed across observed rows; this is not proof of flakine
 
 </details>
 
-The example contains an intentional new failure, so exit status `1` is expected. For a real run, replace the example paths with reports from matching test commands on your base and head commits.
+[See the same run in rendered GitHub Markdown](docs/markdown-preview.md).
 
-Install directly from GitHub without cloning when you already have your reports:
+### Compare sharded runs and save JSON
 
-```bash
-python -m pip install 'git+https://github.com/rriyansh/junit-triage.git'
-```
-
-### Compare sharded CI runs
-
-Repeat the flags once per file. Use comparable jobs, filters, and platforms on both sides; different matrices can naturally produce missing or new tests.
+Repeat the input flags once per report. Shell wildcards are not expanded by JUnit Triage.
 
 ```bash
 junit-triage \
-  --base artifacts/base/unit.xml --base artifacts/base/integration.xml \
-  --head artifacts/head/unit.xml --head artifacts/head/integration.xml \
-  --fail-on-missing
+  --base artifacts/base-unit.xml --base artifacts/base-integration.xml \
+  --head artifacts/head-unit.xml --head artifacts/head-integration.xml \
+  --fail-on-missing --format json --output triage.json
 ```
 
-### Save JSON for automation
+JSON keeps `schema_version: 1` and adds normalized fingerprint IDs and their comparability status, without raw diagnostics. `--summary-only` omits the `cases` array. A completed comparison still writes the report when it exits `1`. Preserve the output on job failure if your CI consumes it. A test identity is `classname` plus the original `name`, including any parameterized suffix, or the named suite path plus `name` when there is no class. Compare each platform separately when it emits the same test identities.
+
+## Why use a CI test failure triage CLI?
+
+| | JUnit Triage | Manual CI log digging | Hosted test dashboards |
+| --- | --- | --- | --- |
+| Input | Two sets of JUnit XML files | Logs you review manually | Depends on the service; often an integration or uploader |
+| Output | Deterministic new, known, resolved and missing results | Whatever you capture during diagnosis | Often includes history, charts and team workflows |
+| Setup | Install locally, or use the composite Action | None | Typically needs an account and setup |
+| Best fit | Review what changed in a PR or pipeline | Investigate the full context of an individual failure | Track trends across teams and many runs |
+
+If you are looking for a **flaky test comparison tool**, this handles one part of the job: it flags cases that both passed and failed in the supplied records. Two reports are not enough to establish flakiness, and the tool doesn't rerun anything.
+
+### How failure signatures work
+
+For a case that failed in both reports, JUnit Triage compares normalized evidence when both sides contain useful details. A new signature can make an already failing test a **new failure**. The fingerprint ignores timestamps, memory addresses and recognized source line-number changes while keeping distinctions such as exception types and assertion values. If either report lacks comparable details, a case failing in both stays known rather than being called new by guesswork.
+
+Try the checked-in signature pair. The changed timestamp, address and line number stay known; the changed assertion value is flagged as new.
+
+```bash
+junit-triage --base examples/signatures-base.xml --head examples/signatures-head.xml
+```
+
+## Detect new test failures in GitHub Actions
+
+Add this step **after** you have produced or downloaded base and head JUnit files. For pull requests from forks, keep the workflow token read-only and do not give untrusted code access to secrets.
+
+```yaml
+- name: Compare JUnit XML reports
+  if: ${{ always() }}
+  uses: rriyansh/junit-triage@v0.2.0
+  with:
+    base: |
+      artifacts/base-unit.xml
+      artifacts/base-integration.xml
+    head: |
+      artifacts/head-unit.xml
+      artifacts/head-integration.xml
+    fail-on-new: 'true'
+    post-summary: 'true'
+```
+
+| Action input | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `base` | Yes | None | Baseline local path, or one literal path per line for shards |
+| `head` | Yes | None | Current local path, or one literal path per line for shards |
+| `fail-on-new` | No | `true` | Fail the step on new failures. `false` does not suppress invalid inputs. |
+| `post-summary` | No | `true` | Append trace-free Markdown to the job summary; does not post a PR comment. |
+
+The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Inputs are paths, not shell commands or glob patterns.
+
+### Save GitHub PR comment Markdown
 
 ```bash
 junit-triage --base baseline.xml --head current.xml \
-  --format json --output triage.json
+  --format pr-comment --output triage-comment.md --exit-zero
 ```
 
-JSON uses schema version `1`. A completed comparison can still return `1`, so preserve the output file when a regression blocks CI.
+This **writes a file only**. Review it before sharing. PR-comment mode deliberately opts into bounded, collapsible failure details, which can contain sensitive content from your reports. Use ordinary `markdown` or `--summary-only` when you need an output without stack trace text. Normal Markdown can be appended directly with `--step-summary` inside GitHub Actions.
 
-### Write a GitHub Actions job summary
+## Other CI recipes
 
-After producing or downloading your base and head reports, add this step. It appends the Markdown and propagates the tool's exit status.
+Every recipe assumes the generating/downloading steps have made matching base and head files available in the same workspace. Replace the paths if your producer names them differently.
+
+### GitLab CI
 
 ```yaml
-- name: Compare JUnit reports
-  if: ${{ always() }}
-  shell: bash
-  run: |
-    python -m pip install "git+https://github.com/rriyansh/junit-triage.git"
-    junit-triage --base artifacts/base.xml --head artifacts/head.xml --format markdown >> "$GITHUB_STEP_SUMMARY"
+junit-triage:
+  image: python:3.12-slim
+  script:
+    - python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v0.2.0.tar.gz'
+    - junit-triage --base artifacts/base.xml --head artifacts/head.xml --format markdown --output triage.md
+  artifacts:
+    when: always
+    paths:
+      - triage.md
+    reports:
+      junit: artifacts/head.xml
 ```
 
-When comparing code from an untrusted fork, keep reports and comparisons in a least-privilege workflow, without access to secrets or write tokens.
+Add a `needs` dependency on the producer with artifact downloads enabled if those reports are generated in a separate job. See [GitLab unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/).
 
-### Exit codes
+### Jenkins Pipeline
 
-| Code | Meaning |
+On a shell agent with Python installed, add this stage after retrieving the two XML files:
+
+```groovy
+stage('JUnit comparison') {
+  steps {
+    sh '''
+      python3 -m venv .triage-venv
+      .triage-venv/bin/python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v0.2.0.tar.gz'
+      .triage-venv/bin/junit-triage --base artifacts/base.xml --head artifacts/head.xml --format markdown --output triage.md
+    '''
+  }
+  post {
+    always {
+      archiveArtifacts artifacts: 'triage.md', allowEmptyArchive: true
+    }
+  }
+}
+```
+
+If you also publish raw JUnit with Jenkins' [`junit` step](https://www.jenkins.io/doc/pipeline/steps/junit/), decide separately whether all failures should affect Jenkins' build status.
+
+### CircleCI
+
+For a Docker executor with Python 3.10+, add these steps after the producing steps or after `attach_workspace` has restored the reports:
+
+```yaml
+- run:
+    name: Compare JUnit test results
+    shell: /bin/bash -eo pipefail
+    command: |
+      python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v0.2.0.tar.gz'
+      junit-triage --base artifacts/base.xml --head artifacts/current/head.xml --format markdown --output triage.md
+- store_artifacts:
+    path: triage.md
+- store_test_results:
+    path: artifacts/current
+```
+
+Keep only the current run's native XML under `artifacts/current` for CircleCI's test UI. See [CircleCI test report setup](https://circleci.com/docs/reference/junit-xml-by-test-runner/).
+
+## CLI reference
+
+| Flag | Behavior |
 | --- | --- |
-| `0` | Comparison completed without a gated change. |
-| `1` | The current run introduced a failure, or a test is missing and `--fail-on-missing` was set. |
-| `2` | Invalid arguments, unavailable inputs, or unreadable, malformed, truncated, or empty reports. |
+| `--base PATH`, `--head PATH` | Required. Repeat either flag to compare shards. |
+| `--fail-on-new` | Default: gate on new failures. |
+| `--fail-on-any` | Gate on any current failure, including known failures. |
+| `--exit-zero` | Suppress result gates, including missing cases. Input and output errors still exit `2`. |
+| `--fail-on-missing` | Also gate when a baseline case is absent from the current reports, unless `--exit-zero` is used. |
+| `--format text\|markdown\|json\|pr-comment` | Select output. Default: `text`. PR-comment mode is the only format that includes stack trace text. |
+| `--summary-only` | Include counts and result status without per-test rows, including in JSON. |
+| `--color`, `--no-color` | Override automatic terminal coloring for text output. Automatic coloring respects `NO_COLOR`. |
+| `--step-summary` | Append trace-free Markdown to `$GITHUB_STEP_SUMMARY`. Missing or unwritable summary paths are input/output errors. |
+| `--output PATH` | Write to a file instead of stdout. |
+| `--version`, `--help` | Print package version or usage. |
+
+The three gate switches are mutually exclusive, as are the two color switches.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Comparison completed without a gated result, or result gating was disabled. |
+| `1` | The selected gate detected a failure or a required case was missing. |
+| `2` | Usage, XML, report path, or output error. |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    B[Baseline JUnit XML] --> P[Parse and validate]
-    H[Current JUnit XML] --> P
-    P --> I[Group test records]
-    I --> D[Compare baseline and current]
-    D --> R[Render text, Markdown or JSON]
-    D --> E[Compute exit status]
+  B[Baseline XML shards] --> P[Bounded streaming parser]
+  H[Current XML shards] --> P
+  P --> I[Stable case identities and signatures]
+  I --> D[Compare and classify]
+  D --> O[Text, Markdown, JSON or PR draft]
+  D --> G[Decide CI gate]
+  O --> S[Optional GitHub job summary]
 ```
 
-| Module | Responsibility |
-| --- | --- |
-| `model.py` | Test identities, outcomes, comparison results |
-| `parser.py` | Read JUnit XML and preserve repeated records |
-| `compare.py` | Classify changes and identify gating outcomes |
-| `render.py` | Render text, Markdown, and versioned JSON |
-| `cli.py` | Parse options, route output, and report exit status |
+The parser streams local reports without loading an XML tree, rejects DTDs, and enforces limits on file size, nesting and observations. Unique cases and bounded failure observations are kept in memory for matching, so memory is not constant as test count grows. Reports and logs are not sent to a service. Ordinary outputs exclude raw failure details; test names in any format can still be sensitive.
 
-JUnit XML producers differ. JUnit Triage compares the test identities present in the supplied files; it doesn't infer renamed tests, retrieve missing artifacts, or determine why a test failed. Use it alongside the original CI logs.
-
-### Identity and input limits
-
-A test is identified by `classname` plus `name`, or by its named suite path plus `name` when no class is present. Compare equivalent CI jobs separately if they emit the same identities across platforms. Repeated rows retain their outcomes; producer-specific nested retry tags are not interpreted as separate attempts. Missing cases are listed, but the tool cannot infer whether an entire shard was omitted or a run completed when that is not evident from the reports.
-
-Inputs are local files, limited to 64 reports, 128 MiB and 250,000 test observations per side, with a 32 MiB cap per file. DTDs are rejected. Test output, stack traces and failure messages are not copied into summaries, but test names themselves may still contain sensitive data.
-
-## Development
+Reproduce a large two-report benchmark from a checkout. The script generates the fixture data locally:
 
 ```bash
-python -m pip install -e .
-python -m unittest discover -s tests -v
+PYTHONPATH=src python scripts/benchmark.py --cases 200000 --repeats 3
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for fixture and regression-test guidance.
+On one Linux x86-64 machine with Python 3.12.16, comparing two synthetic 200,000-case reports (22.3 MB total) took a **4.885 s median** over three untraced runs. A separate `tracemalloc` run recorded **221.82 MiB** of peak Python allocations, not total process RSS. This is a reproducible workload, not a throughput promise for arbitrary reports.
 
-## Background
+## Troubleshooting
 
-[Hacker News discussion on CI reruns](https://news.ycombinator.com/item?id=47352331) illustrates the diagnosis problem. [Test Summary](https://github.com/test-summary/action) presents results from a run; [FlakeTriage](https://github.com/AleksandrJelohhin/flaketriage) uses test history. JUnit Triage is for the narrower case where you already have two JUnit reports and need a direct, repeatable comparison.
+- **The example exits 1.** That's intentional. Try comparing the same baseline file against itself to see an exit of `0`.
+- **A case shows up as missing, not fixed.** Check the test selectors, shard lists, and runner platform. A case must actually pass to resolve a failure.
+- **A fixture is valid XML but rejected.** Check that it has a `testsuite` or `testsuites` root, named test cases, and no DTD. An empty file, an empty suite exported as its own report, and a truncated upload are errors.
+- **A failure isn't detected as a new signature.** Check that both XML reporters emitted comparable failure text. A count alone cannot describe what changed.
+- **A GitHub summary didn't appear.** Run inside GitHub Actions or set `GITHUB_STEP_SUMMARY` to a writable path for local testing. The flag only writes the summary; it does not post a PR comment.
+- **There are more files than the parser accepts.** Compare meaningful groups separately rather than concatenating unrelated suites. The parser accepts up to 64 files, 128 MiB and 250,000 test observations per side, with a 32 MiB cap per file.
 
-[MIT](LICENSE)
+Start development with [CONTRIBUTING.md](CONTRIBUTING.md), review release changes in [CHANGELOG.md](CHANGELOG.md), and report vulnerabilities using [SECURITY.md](SECURITY.md).
+
+### Background
+
+[Developers discussing CI reruns on Hacker News](https://news.ycombinator.com/item?id=47352331) illustrate the diagnosis problem. [Test Summary](https://github.com/test-summary/action) presents results from a workflow, and [FlakeTriage](https://github.com/AleksandrJelohhin/flaketriage) uses history. JUnit Triage is for the narrower case where you already have two reports and need a direct, repeatable comparison.
+
+[MIT License](LICENSE)
