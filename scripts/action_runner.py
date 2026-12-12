@@ -47,7 +47,7 @@ def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
     from junit_triage.cli import main as cli_main
 
-    return cli_main(args)
+    return cli_main(args, github_outputs=True)
 
 
 if __name__ == "__main__":

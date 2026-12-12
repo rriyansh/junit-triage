@@ -16,6 +16,16 @@ inputs:
   post-summary:
     description: Append a Markdown report to the GitHub Actions job summary. Does not post a PR comment.
     default: 'true'
+outputs:
+  new-failures:
+    description: Newly failing test count (decimal).
+    value: ${{ steps.compare.outputs['new-failures'] }}
+  known-failures:
+    description: Previously known failing test count (decimal).
+    value: ${{ steps.compare.outputs['known-failures'] }}
+  gate-failed:
+    description: Whether the selected policy blocked the run (true or false).
+    value: ${{ steps.compare.outputs['gate-failed'] }}
 runs:
   using: composite
   steps:
@@ -24,6 +34,7 @@ runs:
       with:
         python-version: '3.12'
     - name: Compare JUnit XML
+      id: compare
       shell: bash
       env:
         JUNIT_TRIAGE_ACTION_PATH: ${{ github.action_path }}

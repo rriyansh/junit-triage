@@ -45,47 +45,47 @@ def _gate(changes: list[Change], policy: str, fail_on_missing: bool) -> bool:
     return gate_failed(changes, fail_on_missing)
 
 
-def _summary_path(inputs: list[Path], output: Path | None) -> Path:
-    raw_path = os.environ.get("GITHUB_STEP_SUMMARY")
+def _github_path(name: str, inputs: list[Path], conflicts: list[Path]) -> Path:
+    raw_path = os.environ.get(name)
     if not raw_path or not raw_path.strip():
-        raise InputError("--step-summary requires GITHUB_STEP_SUMMARY")
+        raise InputError(f"{name} is required but not configured")
     path = Path(raw_path)
-    if output is not None:
+    for output in conflicts:
         try:
             same_output = path.resolve() == output.resolve() or (
                 path.exists() and output.exists() and path.samefile(output)
             )
         except RuntimeError as error:
-            raise InputError("invalid output or step-summary path") from error
+            raise InputError(f"invalid output or {name} path") from error
         if same_output:
-            raise InputError("--output and GITHUB_STEP_SUMMARY must be different files")
+            raise InputError(f"{name} and other outputs must be different files")
     if path.is_symlink():
-        raise InputError("GITHUB_STEP_SUMMARY must not be a symbolic link")
+        raise InputError(f"{name} must not be a symbolic link")
     if path.exists() and any(path.samefile(source) for source in inputs):
-        raise InputError("refusing to append a summary to an input report")
+        raise InputError(f"refusing to append {name} to an input report")
     return path
 
 
-def _append_summary(path: Path, summary: str, inputs: list[Path]) -> None:
+def _append_github(path: Path, data: str, inputs: list[Path], name: str) -> None:
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
     flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     fd = os.open(path, flags, 0o600)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
-            raise InputError("GITHUB_STEP_SUMMARY must be a regular file")
+            raise InputError(f"{name} must be a regular file")
         if any(os.path.samestat(info, source.stat()) for source in inputs):
-            raise InputError("refusing to append a summary to an input report")
-        payload = ("\n" + summary).encode("utf-8")
+            raise InputError(f"refusing to append {name} to an input report")
+        payload = ("\n" + data).encode("utf-8")
         if info.st_size + len(payload) > 1_048_576:
-            raise InputError("appending would exceed the 1 MiB GitHub step-summary limit")
+            raise InputError(f"appending would exceed the 1 MiB {name} limit")
         with os.fdopen(fd, "ab", closefd=False) as stream:
             stream.write(payload)
     finally:
         os.close(fd)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
     parser = argparse.ArgumentParser(
         prog="junit-triage", description="Compare JUnit XML reports and detect newly failing tests."
     )
@@ -117,7 +117,11 @@ def main(argv: list[str] | None = None) -> int:
         changes = compare_reports(baseline, current)
         blocked = _gate(changes, options.gate, options.fail_on_missing)
         inputs = options.base + options.head
-        summary_path = _summary_path(inputs, options.output) if options.step_summary else None
+        conflicts = [options.output] if options.output is not None else []
+        summary_path = _github_path("GITHUB_STEP_SUMMARY", inputs, conflicts) if options.step_summary else None
+        if summary_path is not None:
+            conflicts.append(summary_path)
+        outputs_path = _github_path("GITHUB_OUTPUT", inputs, conflicts) if github_outputs else None
         color_enabled = options.color
         if color_enabled is None:
             color_enabled = not options.output and "NO_COLOR" not in os.environ and sys.stdout.isatty()
@@ -128,7 +132,12 @@ def main(argv: list[str] | None = None) -> int:
         if summary_path is not None:
             summary = render(changes, "markdown", blocked, summary_only=options.summary_only,
                              gate_disabled=options.gate == "zero", max_bytes=60_000)
-            _append_summary(summary_path, summary, inputs)
+            _append_github(summary_path, summary, inputs, "GITHUB_STEP_SUMMARY")
+        if outputs_path is not None:
+            new = sum(row.category == "new_failure" for row in changes)
+            known = sum(row.category == "known_failure" for row in changes)
+            outputs = f"new-failures={new}\nknown-failures={known}\ngate-failed={str(blocked).lower()}\n"
+            _append_github(outputs_path, outputs, inputs, "GITHUB_OUTPUT")
         if not options.output:
             # Pipe the Unicode report consistently, including Windows redirected output.
             stream = getattr(sys.stdout, "buffer", None)
