@@ -1,0 +1,9 @@
+<testsuite name="service">
+  <testcase classname="service.auth" name="test_expiry[session]">
+    <failure type="AssertionError" message="2026-12-01T00:00:00Z object at 0x1234 returned an expired session">  File "auth_test.py", line 12, in test_expiry
+AssertionError: expected a valid session</failure>
+  </testcase>
+  <testcase classname="service.auth" name="test_quota[basic]">
+    <failure type="AssertionError" message="expected 100, got 99"/>
+  </testcase>
+</testsuite>

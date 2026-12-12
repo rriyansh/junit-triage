@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a focused improvement to JUnit comparison or CI integrations.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's the problem?
+      description: Explain the current workflow and where it breaks down or costs time.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed behavior
+      description: Share an example input, desired output, or CI configuration.
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Alternatives and compatibility
+      description: What did you already try? Would the change affect existing exit codes, JSON, or workflows?
+    validations:
+      required: false

@@ -1,22 +1,33 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "junit-triage"
-version = "0.1.0"
-description = "Compare JUnit XML reports and fail CI on newly failing tests."
+version = "0.2.0"
+description = "Compare JUnit XML reports, triage new failure signatures, and gate CI merges."
 readme = "README.md"
 requires-python = ">=3.10"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
 authors = [{name = "Reyansh Dixit"}]
 keywords = ["junit", "ci", "regression-testing", "test-reporting", "cli"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Testing",
 ]
+
+[project.optional-dependencies]
+dev = ["coverage>=7.6,<8", "mypy>=1.13,<2", "ruff>=0.9,<1"]
 
 [project.scripts]
 junit-triage = "junit_triage.cli:main"
@@ -24,6 +35,14 @@ junit-triage = "junit_triage.cli:main"
 [project.urls]
 Repository = "https://github.com/rriyansh/junit-triage"
 Issues = "https://github.com/rriyansh/junit-triage/issues"
+Documentation = "https://github.com/rriyansh/junit-triage#readme"
+Changelog = "https://github.com/rriyansh/junit-triage/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+junit_triage = ["py.typed"]
+
+[tool.ruff]
+target-version = "py310"
