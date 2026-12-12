@@ -236,11 +236,15 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 
 The three gate switches are mutually exclusive, as are the two color switches.
 
-| Exit code | Meaning |
+## Reading a CI result
+
+| You see | What to do next |
 | --- | --- |
-| `0` | Comparison completed without a gated result, or result gating was disabled. |
-| `1` | The selected gate detected a failure or a required case was missing. |
-| `2` | Usage, XML, report path, or output error. |
+| Exit `0` | The comparison completed without a gated result, or gating was disabled. Known failures may still be present. |
+| Exit `1` | The comparison ran and a gate failed. Open the saved output to distinguish new failures, missing cases, or another policy threshold. |
+| Exit `2` | Check the CLI error, report paths, XML, and output destination before retrying. |
+
+Keep reports from the same test selection, shard set, and environment. A missing case usually means the test did not appear in the head report, not that it passed. If you use the count-only action output in public CI, keep the original XML in your normal access-controlled artifact storage for diagnosis.
 
 ## Architecture
 
