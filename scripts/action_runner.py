@@ -36,6 +36,7 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
         environ.get("JUNIT_TRIAGE_FAIL_ON_MISSING", "false"), "fail-on-missing"
     )
     post_summary = boolean_input(environ.get("JUNIT_TRIAGE_POST_SUMMARY", "true"), "post-summary")
+    summary_only = boolean_input(environ.get("JUNIT_TRIAGE_SUMMARY_ONLY", "false"), "summary-only")
     # Using --key=value also handles a path starting with '-'.
     args = [*(f"--base={path}" for path in base), *(f"--head={path}" for path in head)]
     args.append(gate_flags[selected_gate] if selected_gate else (
@@ -45,6 +46,8 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
         args.append("--fail-on-missing")
     if post_summary:
         args.append("--step-summary")
+    if summary_only:
+        args.append("--summary-only")
     return args
 
 
