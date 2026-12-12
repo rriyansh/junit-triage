@@ -23,6 +23,9 @@ inputs:
   post-summary:
     description: Append a Markdown report to the GitHub Actions job summary. Does not post a PR comment.
     default: 'true'
+  summary-only:
+    description: Show counts only in the job log and job summary without changing the gate or step outputs.
+    default: 'false'
 outputs:
   new-failures:
     description: Newly failing test count (decimal).
@@ -51,4 +54,5 @@ runs:
         JUNIT_TRIAGE_GATE: ${{ inputs.gate }}
         JUNIT_TRIAGE_FAIL_ON_MISSING: ${{ inputs['fail-on-missing'] }}
         JUNIT_TRIAGE_POST_SUMMARY: ${{ inputs['post-summary'] }}
+        JUNIT_TRIAGE_SUMMARY_ONLY: ${{ inputs['summary-only'] }}
       run: python -I "$JUNIT_TRIAGE_ACTION_PATH/scripts/action_runner.py"

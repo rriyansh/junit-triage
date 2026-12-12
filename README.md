@@ -14,7 +14,7 @@
 Requires **Python 3.10+**. Install the tagged source release in your active environment:
 
 ```bash
-python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.0.0.tar.gz'
+python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.1.0.tar.gz'
 junit-triage --base baseline.xml --head current.xml
 ```
 
@@ -114,7 +114,7 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 - name: Compare JUnit XML reports
   if: ${{ always() }}
   id: triage
-  uses: rriyansh/junit-triage@v2.0.0
+  uses: rriyansh/junit-triage@v2.1.0
   with:
     base: |
       artifacts/base-unit.xml
@@ -124,6 +124,7 @@ Add this step **after** you have produced or downloaded base and head JUnit file
       artifacts/head-integration.xml
     gate: new
     post-summary: 'true'
+    summary-only: 'false'
 ```
 
 | Action input | Required | Default | Meaning |
@@ -134,6 +135,7 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 | `fail-on-new` | No | `true` | Legacy switch used only when `gate` is unset. `false` does not suppress invalid inputs. |
 | `fail-on-missing` | No | `false` | Additionally fail if a baseline test is missing, unless the result gate is off. |
 | `post-summary` | No | `true` | Append trace-free Markdown to the job summary; does not post a PR comment. |
+| `summary-only` | No | `false` | Show counts without test identities in the log and summary. Gate and outputs are unchanged. |
 
 The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Inputs are paths, not shell commands or glob patterns.
 
@@ -141,7 +143,7 @@ The v2 Action exposes `new-failures`, `known-failures`, and `gate-failed` (for e
 
 ### Upgrade from v0.2.0
 
-Change the Action or package pin to `v2.0.0`. Existing CLI flags, Action inputs, JSON schema version, and exit codes are unchanged. You can leave `fail-on-new` in place or replace it with `gate: new` or `gate: 'off'`. Intentional behavior change: two hard links to the same report on one side now raise an input error instead of inflating the attempt count. Distinct files with identical content still count separately.
+Change the Action or package pin to `v2.1.0`. Existing CLI flags, Action inputs, JSON schema version, and exit codes are unchanged. You can leave `fail-on-new` in place or replace it with `gate: new` or `gate: 'off'`. Intentional behavior change: two hard links to the same report on one side now raise an input error instead of inflating the attempt count. Distinct files with identical content still count separately.
 
 ### Save GitHub PR comment Markdown
 
@@ -162,7 +164,7 @@ Every recipe assumes the generating/downloading steps have made matching base an
 junit-triage:
   image: python:3.12-slim
   script:
-    - python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.0.0.tar.gz'
+    - python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.1.0.tar.gz'
     - junit-triage --base artifacts/base.xml --head artifacts/head.xml --format markdown --output triage.md
   artifacts:
     when: always
@@ -183,7 +185,7 @@ stage('JUnit comparison') {
   steps {
     sh '''
       python3 -m venv .triage-venv
-      .triage-venv/bin/python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.0.0.tar.gz'
+      .triage-venv/bin/python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.1.0.tar.gz'
       .triage-venv/bin/junit-triage --base artifacts/base.xml --head artifacts/head.xml --format markdown --output triage.md
     '''
   }
@@ -206,7 +208,7 @@ For a Docker executor with Python 3.10+, add these steps after the producing ste
     name: Compare JUnit test results
     shell: /bin/bash -eo pipefail
     command: |
-      python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.0.0.tar.gz'
+      python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.1.0.tar.gz'
       junit-triage --base artifacts/base.xml --head artifacts/current/head.xml --format markdown --output triage.md
 - store_artifacts:
     path: triage.md
