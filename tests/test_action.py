@@ -42,6 +42,21 @@ class ActionArgumentsTests(unittest.TestCase):
                 "JUNIT_TRIAGE_GATE": "invalid and private",
             })
 
+    def test_summary_only_is_independent_of_post_summary(self) -> None:
+        args = action_arguments({
+            "JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml",
+            "JUNIT_TRIAGE_POST_SUMMARY": "false", "JUNIT_TRIAGE_SUMMARY_ONLY": " TRUE ",
+        })
+        self.assertIn("--summary-only", args)
+        self.assertNotIn("--step-summary", args)
+
+    def test_action_rejects_invalid_summary_only(self) -> None:
+        with self.assertRaisesRegex(InputError, "^'summary-only' must be true or false$"):
+            action_arguments({
+                "JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml",
+                "JUNIT_TRIAGE_SUMMARY_ONLY": "invalid",
+            })
+
     def test_action_validates_missing_case_switch(self) -> None:
         with self.assertRaisesRegex(InputError, "^'fail-on-missing' must be true or false$"):
             action_arguments({
@@ -86,7 +101,8 @@ class ActionArgumentsTests(unittest.TestCase):
 class ActionRunnerTests(unittest.TestCase):
     def run_action(self, *, identical: bool = False, gate: bool = True, summary: bool = True,
                    missing: bool = False, output_alias: str | None = None,
-                   explicit_gate: str = "", known_failure: bool = False
+                   explicit_gate: str = "", known_failure: bool = False,
+                   summary_only: bool = False
                    ) -> tuple[subprocess.CompletedProcess[str], str | None, str | None]:
         runner = Path(__file__).resolve().parents[1] / "scripts" / "action_runner.py"
         with TemporaryDirectory() as tmp:
@@ -115,6 +131,7 @@ class ActionRunnerTests(unittest.TestCase):
                     "JUNIT_TRIAGE_FAIL_ON_NEW": str(gate).lower(),
                     "JUNIT_TRIAGE_POST_SUMMARY": str(summary).lower(),
                     "JUNIT_TRIAGE_GATE": explicit_gate,
+                    "JUNIT_TRIAGE_SUMMARY_ONLY": str(summary_only).lower(),
                     "JUNIT_TRIAGE_FAIL_ON_MISSING": "false",
                     "GITHUB_STEP_SUMMARY": str(summary_path),
                     "GITHUB_OUTPUT": str(output_path),
@@ -133,6 +150,17 @@ class ActionRunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("New failures: 1", summary or "")
         self.assertEqual((outputs or "").split(), ["new-failures=1", "known-failures=0", "gate-failed=true"])
+
+    def test_summary_only_hides_case_names_without_changing_gate_or_counts(self) -> None:
+        baseline, full_summary, full_outputs = self.run_action()
+        compact, compact_summary, compact_outputs = self.run_action(summary_only=True)
+        self.assertEqual((baseline.returncode, compact.returncode), (1, 1))
+        self.assertEqual(full_outputs, compact_outputs)
+        self.assertIn("New failures: 1", compact_summary or "")
+        self.assertIn("test_x", baseline.stdout)
+        self.assertIn(r"test\_x", full_summary or "")
+        self.assertNotIn("test_x", compact.stdout)
+        self.assertNotIn(r"test\_x", compact_summary or "")
 
     def test_opt_out_disables_gate_and_summary(self) -> None:
         result, summary, outputs = self.run_action(gate=False, summary=False)
