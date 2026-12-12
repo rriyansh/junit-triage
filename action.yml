@@ -1,0 +1,34 @@
+name: JUnit Triage
+description: Compare baseline and current JUnit XML reports and gate your job on newly failing tests.
+branding:
+  icon: check-circle
+  color: purple
+inputs:
+  base:
+    description: Baseline JUnit XML paths, one per line, relative to the workspace or absolute.
+    required: true
+  head:
+    description: Current JUnit XML paths, one per line, relative to the workspace or absolute.
+    required: true
+  fail-on-new:
+    description: Fail the action on a newly failing test. Invalid inputs still fail when false.
+    default: 'true'
+  post-summary:
+    description: Append a Markdown report to the GitHub Actions job summary. Does not post a PR comment.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.12'
+    - name: Compare JUnit XML
+      shell: bash
+      env:
+        JUNIT_TRIAGE_ACTION_PATH: ${{ github.action_path }}
+        JUNIT_TRIAGE_BASE: ${{ inputs.base }}
+        JUNIT_TRIAGE_HEAD: ${{ inputs.head }}
+        JUNIT_TRIAGE_FAIL_ON_NEW: ${{ inputs['fail-on-new'] }}
+        JUNIT_TRIAGE_POST_SUMMARY: ${{ inputs['post-summary'] }}
+      run: python -I "$JUNIT_TRIAGE_ACTION_PATH/scripts/action_runner.py"
