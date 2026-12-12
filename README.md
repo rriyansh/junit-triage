@@ -132,6 +132,8 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 
 The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Inputs are paths, not shell commands or glob patterns.
 
+On the source branch (not the v0.2.0 tag), give the step an `id` to read the `new-failures`, `known-failures`, and `gate-failed` outputs in later steps. Outputs are only counts and a Boolean string; report names and diagnostics are never written there. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
+
 ### Save GitHub PR comment Markdown
 
 ```bash

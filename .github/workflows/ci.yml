@@ -102,7 +102,14 @@ jobs:
         shell: bash
         env:
           REGRESSION_OUTCOME: ${{ steps.expected_regression.outcome }}
-        run: test "$REGRESSION_OUTCOME" = failure
+          NEW_FAILURES: ${{ steps.expected_regression.outputs['new-failures'] }}
+          KNOWN_FAILURES: ${{ steps.expected_regression.outputs['known-failures'] }}
+          GATE_FAILED: ${{ steps.expected_regression.outputs['gate-failed'] }}
+        run: |
+          test "$REGRESSION_OUTCOME" = failure
+          test "$NEW_FAILURES" = 1
+          test "$KNOWN_FAILURES" = 1
+          test "$GATE_FAILED" = true
       - name: Disable exit gate for the same regression
         uses: ./
         with:

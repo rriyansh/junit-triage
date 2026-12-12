@@ -63,7 +63,8 @@ class ActionArgumentsTests(unittest.TestCase):
 
 class ActionRunnerTests(unittest.TestCase):
     def run_action(self, *, identical: bool = False, gate: bool = True, summary: bool = True,
-                   missing: bool = False) -> tuple[subprocess.CompletedProcess[str], str | None]:
+                   missing: bool = False, output_alias: str | None = None
+                   ) -> tuple[subprocess.CompletedProcess[str], str | None, str | None]:
         runner = Path(__file__).resolve().parents[1] / "scripts" / "action_runner.py"
         with TemporaryDirectory() as tmp:
             workdir = Path(tmp)
@@ -78,6 +79,8 @@ class ActionRunnerTests(unittest.TestCase):
                     encoding="utf-8",
                 )
             summary_path = workdir / "summary.md"
+            output_path = workdir / (output_alias or "outputs.txt")
+            original = output_path.read_bytes() if output_alias and output_path.exists() else None
             result = subprocess.run(
                 [sys.executable, "-I", str(runner)], cwd=workdir, capture_output=True,
                 text=True, encoding="utf-8", timeout=10, check=False,
@@ -88,25 +91,47 @@ class ActionRunnerTests(unittest.TestCase):
                     "JUNIT_TRIAGE_FAIL_ON_NEW": str(gate).lower(),
                     "JUNIT_TRIAGE_POST_SUMMARY": str(summary).lower(),
                     "GITHUB_STEP_SUMMARY": str(summary_path),
+                    "GITHUB_OUTPUT": str(output_path),
                 },
             )
-            return result, summary_path.read_text(encoding="utf-8") if summary_path.exists() else None
+            if original is not None:
+                self.assertEqual(output_path.read_bytes(), original)
+            return (
+                result,
+                summary_path.read_text(encoding="utf-8") if summary_path.exists() else None,
+                output_path.read_text(encoding="utf-8") if output_path.exists() and original is None else None,
+            )
 
     def test_new_failure_fails_step_and_writes_summary(self) -> None:
-        result, summary = self.run_action()
+        result, summary, outputs = self.run_action()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("New failures: 1", summary or "")
+        self.assertEqual((outputs or "").split(), ["new-failures=1", "known-failures=0", "gate-failed=true"])
 
     def test_opt_out_disables_gate_and_summary(self) -> None:
-        result, summary = self.run_action(gate=False, summary=False)
+        result, summary, outputs = self.run_action(gate=False, summary=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIsNone(summary)
+        self.assertIn("new-failures=1", outputs or "")
+        self.assertIn("gate-failed=false", outputs or "")
 
     def test_opt_out_does_not_mask_invalid_input(self) -> None:
-        result, _ = self.run_action(gate=False, missing=True)
+        result, _, outputs = self.run_action(gate=False, missing=True)
+        self.assertIsNone(outputs)
         self.assertEqual(result.returncode, 2, result.stderr)
 
     def test_identical_reports_pass_gate(self) -> None:
-        result, summary = self.run_action(identical=True)
+        result, summary, outputs = self.run_action(identical=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("New failures: 0", summary or "")
+        self.assertIn("new-failures=0", outputs or "")
+
+    def test_output_cannot_overwrite_report(self) -> None:
+        result, _, _ = self.run_action(output_alias="head file.xml")
+        self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_output_cannot_alias_summary(self) -> None:
+        result, summary, outputs = self.run_action(output_alias="summary.md")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIsNone(summary)
+        self.assertIsNone(outputs)
