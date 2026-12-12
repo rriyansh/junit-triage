@@ -27,6 +27,28 @@ class ActionArgumentsTests(unittest.TestCase):
             ["--base=a.xml", "--head=b.xml", "--exit-zero"],
         )
 
+    def test_explicit_policy_overrides_legacy_switch(self) -> None:
+        args = action_arguments({
+            "JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml",
+            "JUNIT_TRIAGE_FAIL_ON_NEW": "false", "JUNIT_TRIAGE_GATE": " ANY ",
+            "JUNIT_TRIAGE_FAIL_ON_MISSING": "true",
+        })
+        self.assertEqual(args[2:], ["--fail-on-any", "--fail-on-missing", "--step-summary"])
+
+    def test_invalid_explicit_policy_is_not_echoed(self) -> None:
+        with self.assertRaisesRegex(InputError, "^'gate' must be new, any, or off$"):
+            action_arguments({
+                "JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml",
+                "JUNIT_TRIAGE_GATE": "invalid and private",
+            })
+
+    def test_action_validates_missing_case_switch(self) -> None:
+        with self.assertRaisesRegex(InputError, "^'fail-on-missing' must be true or false$"):
+            action_arguments({
+                "JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml",
+                "JUNIT_TRIAGE_FAIL_ON_MISSING": "not a boolean",
+            })
+
     def test_multiline_report_inputs_preserve_order(self) -> None:
         self.assertEqual(
             action_arguments({"JUNIT_TRIAGE_BASE": "a.xml\r\n\r\nb.xml", "JUNIT_TRIAGE_HEAD": "c.xml\nd.xml"})[:4],
@@ -63,13 +85,15 @@ class ActionArgumentsTests(unittest.TestCase):
 
 class ActionRunnerTests(unittest.TestCase):
     def run_action(self, *, identical: bool = False, gate: bool = True, summary: bool = True,
-                   missing: bool = False, output_alias: str | None = None
+                   missing: bool = False, output_alias: str | None = None,
+                   explicit_gate: str = "", known_failure: bool = False
                    ) -> tuple[subprocess.CompletedProcess[str], str | None, str | None]:
         runner = Path(__file__).resolve().parents[1] / "scripts" / "action_runner.py"
         with TemporaryDirectory() as tmp:
             workdir = Path(tmp)
+            prior_failure = '<failure message="failed">trace</failure>' if known_failure else ""
             (workdir / "base file.xml").write_text(
-                '<testsuite name="CI"><testcase classname="X" name="test_x"/></testsuite>',
+                f'<testsuite name="CI"><testcase classname="X" name="test_x">{prior_failure}</testcase></testsuite>',
                 encoding="utf-8",
             )
             if not missing:
@@ -90,6 +114,8 @@ class ActionRunnerTests(unittest.TestCase):
                     "JUNIT_TRIAGE_HEAD": "head file.xml",
                     "JUNIT_TRIAGE_FAIL_ON_NEW": str(gate).lower(),
                     "JUNIT_TRIAGE_POST_SUMMARY": str(summary).lower(),
+                    "JUNIT_TRIAGE_GATE": explicit_gate,
+                    "JUNIT_TRIAGE_FAIL_ON_MISSING": "false",
                     "GITHUB_STEP_SUMMARY": str(summary_path),
                     "GITHUB_OUTPUT": str(output_path),
                 },
@@ -125,6 +151,20 @@ class ActionRunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("New failures: 0", summary or "")
         self.assertIn("new-failures=0", outputs or "")
+
+    def test_gate_any_fails_known_failure_while_default_passes(self) -> None:
+        default, _, default_out = self.run_action(known_failure=True)
+        strict, _, strict_out = self.run_action(known_failure=True, explicit_gate="any")
+        self.assertEqual((default.returncode, strict.returncode), (0, 1))
+        self.assertEqual((default_out or "").split(),
+                         ["new-failures=0", "known-failures=1", "gate-failed=false"])
+        self.assertEqual((strict_out or "").split(),
+                         ["new-failures=0", "known-failures=1", "gate-failed=true"])
+
+    def test_gate_off_is_explicit_and_still_reports_counts(self) -> None:
+        result, _, outputs = self.run_action(explicit_gate="off")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("new-failures=1", outputs or "")
 
     def test_output_cannot_overwrite_report(self) -> None:
         result, _, _ = self.run_action(output_alias="head file.xml")

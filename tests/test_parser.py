@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -93,6 +94,37 @@ class ParserTests(unittest.TestCase):
         path = self.write('<testsuite><testcase name="a"/></testsuite>')
         with self.assertRaisesRegex(InputError, "more than once"):
             read_report([path, path])
+
+    def test_duplicate_hard_link_rejected(self):
+        source = self.write('<testsuite><testcase name="a"/></testsuite>')
+        alias = self.root / "hard-link.xml"
+        try:
+            os.link(source, alias)
+        except (OSError, NotImplementedError):
+            self.skipTest("hard links unavailable on test filesystem")
+        if not alias.stat().st_ino:
+            self.skipTest("this filesystem does not report file identity")
+        with self.assertRaisesRegex(InputError, "more than once"):
+            read_report([source, alias])
+
+    def test_identical_content_in_distinct_files_is_kept(self):
+        text = '<testsuite><testcase name="a"/></testsuite>'
+        source = self.write(text)
+        distinct = self.write(text, "distinct.xml")
+        observations = read_report([source, distinct])[CaseKey("suite", (), "a")]
+        self.assertEqual(observations.outcomes, {Status.PASS: 2})
+
+    def test_large_report_streams_across_chunks_and_keeps_order_independent_keys(self):
+        size = 20_000
+        with (self.root / "large.xml").open("w", encoding="utf-8") as report:
+            report.write("<testsuite>")
+            for n in reversed(range(size)):
+                report.write(f'<testcase classname="Batch" name="item_{n:05d}"/>')
+            report.write("</testsuite>")
+        cases = read_report([self.root / "large.xml"])
+        self.assertEqual(len(cases), size)
+        for name in ("item_00000", "item_09999", "item_19999"):
+            self.assertEqual(cases[CaseKey("class", ("Batch",), name)].worst, Status.PASS)
 
     def test_rejects_dtd_in_utf8_and_utf16(self):
         xml = '<!DOCTYPE testsuite [<!ENTITY greet "hi">]><testsuite><testcase name="&greet;"/></testsuite>'

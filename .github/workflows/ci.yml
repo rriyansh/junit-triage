@@ -117,3 +117,25 @@ jobs:
           head: examples/current.xml
           fail-on-new: 'false'
           post-summary: 'false'
+
+      - name: Gate on a known failure via the explicit any policy
+        id: known_regression
+        continue-on-error: true
+        uses: ./
+        with:
+          base: examples/current.xml
+          head: examples/current.xml
+          fail-on-new: 'false'
+          gate: any
+      - name: Verify legacy override and known-failure outputs
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.known_regression.outcome }}
+          NEW: ${{ steps.known_regression.outputs['new-failures'] }}
+          KNOWN: ${{ steps.known_regression.outputs['known-failures'] }}
+          GATE: ${{ steps.known_regression.outputs['gate-failed'] }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$NEW" = 0
+          test "$KNOWN" = 2
+          test "$GATE" = true

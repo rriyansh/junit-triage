@@ -28,10 +28,21 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
     base = report_paths(environ.get("JUNIT_TRIAGE_BASE", ""), "base")
     head = report_paths(environ.get("JUNIT_TRIAGE_HEAD", ""), "head")
     fail_on_new = boolean_input(environ.get("JUNIT_TRIAGE_FAIL_ON_NEW", "true"), "fail-on-new")
+    selected_gate = environ.get("JUNIT_TRIAGE_GATE", "").strip().lower()
+    gate_flags = {"new": "--fail-on-new", "any": "--fail-on-any", "off": "--exit-zero"}
+    if selected_gate and selected_gate not in gate_flags:
+        raise InputError("'gate' must be new, any, or off")
+    fail_on_missing = boolean_input(
+        environ.get("JUNIT_TRIAGE_FAIL_ON_MISSING", "false"), "fail-on-missing"
+    )
     post_summary = boolean_input(environ.get("JUNIT_TRIAGE_POST_SUMMARY", "true"), "post-summary")
     # Using --key=value also handles a path starting with '-'.
     args = [*(f"--base={path}" for path in base), *(f"--head={path}" for path in head)]
-    args.append("--fail-on-new" if fail_on_new else "--exit-zero")
+    args.append(gate_flags[selected_gate] if selected_gate else (
+        "--fail-on-new" if fail_on_new else "--exit-zero"
+    ))
+    if fail_on_missing:
+        args.append("--fail-on-missing")
     if post_summary:
         args.append("--step-summary")
     return args
