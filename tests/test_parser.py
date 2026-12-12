@@ -60,6 +60,35 @@ class ParserTests(unittest.TestCase):
             with self.subTest(xml=xml), self.assertRaises(InputError):
                 read_report([self.write(xml)])
 
+    def test_valid_empty_shards_do_not_discard_populated_reports(self):
+        populated = self.write('<testsuite><testcase name="a"/></testsuite>')
+        empty_suite = self.write('<testsuite tests="0" failures="0" errors="0"/>', "one.xml")
+        empty_group = self.write('<testsuites><testsuite tests="0"/></testsuites>', "two.xml")
+        result = read_report([empty_suite, populated, empty_group])
+        self.assertEqual(result.keys(), {CaseKey("suite", (), "a")})
+
+    def test_entirely_empty_side_is_rejected(self):
+        first = self.write('<testsuite tests="0"/>')
+        last = self.write('<testsuites/>', "other.xml")
+        with self.assertRaisesRegex(InputError, "report group contains no test cases"):
+            read_report([first, last])
+
+    def test_empty_shard_claiming_results_is_rejected(self):
+        populated = self.write('<testsuite><testcase name="a"/></testsuite>')
+        for attr in ('tests="1"', 'failures="1"', 'errors="1"', 'skipped="1"', 'tests="unknown"'):
+            with self.subTest(attr=attr):
+                shard = self.write(
+                    f'<testsuites><testsuite {attr}/></testsuites>', "other.xml"
+                )
+                with self.assertRaisesRegex(InputError, "suite counts claim results"):
+                    read_report([populated, shard])
+
+    def test_blank_or_truncated_shard_is_rejected_even_with_other_valid_tests(self):
+        populated = self.write('<testsuite><testcase name="a"/></testsuite>')
+        for xml in ('', '<testsuites>'):
+            with self.subTest(xml=xml), self.assertRaises(InputError):
+                read_report([populated, self.write(xml, "other.xml")])
+
     def test_duplicate_file_rejected(self):
         path = self.write('<testsuite><testcase name="a"/></testsuite>')
         with self.assertRaisesRegex(InputError, "more than once"):

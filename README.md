@@ -256,7 +256,7 @@ On one Linux x86-64 machine with Python 3.12.16, comparing two synthetic 200,000
 
 - **The example exits 1.** That's intentional. Try comparing the same baseline file against itself to see an exit of `0`.
 - **A case shows up as missing, not fixed.** Check the test selectors, shard lists, and runner platform. A case must actually pass to resolve a failure.
-- **A fixture is valid XML but rejected.** Check that it has a `testsuite` or `testsuites` root, named test cases, and no DTD. An empty file, an empty suite exported as its own report, and a truncated upload are errors.
+- **A fixture is valid XML but rejected.** Check that it has a `testsuite` or `testsuites` root, named test cases, and no DTD. A blank file, a truncated upload, a shard that declares results but has no test cases, and a side made up entirely of empty reports are errors. Well-formed zero-test shards are accepted alongside populated reports on the same side.
 - **A failure isn't detected as a new signature.** Check that both XML reporters emitted comparable failure text. A count alone cannot describe what changed.
 - **A GitHub summary didn't appear.** Run inside GitHub Actions or set `GITHUB_STEP_SUMMARY` to a writable path for local testing. The flag only writes the summary; it does not post a PR comment.
 - **There are more files than the parser accepts.** Compare meaningful groups separately rather than concatenating unrelated suites. The parser accepts up to 64 files, 128 MiB and 250,000 test observations per side, with a 32 MiB cap per file.
