@@ -10,6 +10,22 @@ permissions:
   contents: read
 
 jobs:
+  quality:
+    name: Lint, types, and coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e . coverage==7.12.0 mypy==1.19.1 ruff==0.14.10
+      - run: python -m ruff check src tests scripts
+      - run: python -m mypy --strict --python-version 3.10 src
+      - run: python -m coverage run --branch --source=junit_triage -m unittest discover -s tests
+      - run: python -m coverage report --show-missing --fail-under=85
+
   test:
     strategy:
       fail-fast: false
@@ -49,14 +65,48 @@ jobs:
               output = Path(tmp) / "triage.json"
               same = subprocess.run(
                   [sys.executable, "-m", "junit_triage", "--base", baseline, "--head", baseline],
-                  capture_output=True, text=True,
+                  capture_output=True, encoding="utf-8",
               )
               assert same.returncode == 0, (same.stdout, same.stderr)
               changed = subprocess.run(
                   [sys.executable, "-m", "junit_triage", "--base", baseline, "--head", current,
                    "--format", "json", "--output", str(output)],
-                  capture_output=True, text=True,
+                  capture_output=True, encoding="utf-8",
               )
               assert changed.returncode == 1, (changed.stdout, changed.stderr)
               assert isinstance(json.loads(output.read_text(encoding="utf-8")), dict)
           PY
+
+
+  composite:
+    name: Real composite action smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compare identical reports and post the summary
+        uses: ./
+        with:
+          base: examples/baseline.xml
+          head: examples/baseline.xml
+      - name: Verify a newly failing testcase fails the action
+        id: expected_regression
+        continue-on-error: true
+        uses: ./
+        with:
+          base: examples/baseline.xml
+          head: examples/current.xml
+          post-summary: 'false'
+      - name: Verify failure was observed
+        shell: bash
+        env:
+          REGRESSION_OUTCOME: ${{ steps.expected_regression.outcome }}
+        run: test "$REGRESSION_OUTCOME" = failure
+      - name: Disable exit gate for the same regression
+        uses: ./
+        with:
+          base: examples/baseline.xml
+          head: examples/current.xml
+          fail-on-new: 'false'
+          post-summary: 'false'
