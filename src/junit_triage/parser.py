@@ -20,7 +20,13 @@ MAX_DIAGNOSTIC_LENGTH = 8_192
 MAX_DETAILS_PER_CASE = 16
 MAX_DETAILS_CHARS_PER_SIDE = 16 * 1024**2
 ROOTS = {"testsuite", "testsuites"}
+SUITE_COUNT_ATTRIBUTES = ("tests", "failures", "errors", "skipped", "disabled")
 OUTCOMES = {"skipped": Status.SKIP, "failure": Status.FAILURE, "error": Status.ERROR}
+
+
+def _is_zero_count(value: str) -> bool:
+    digits = value.strip().removeprefix("+")
+    return bool(digits) and not digits.strip("0")
 
 
 class InputError(ValueError):
@@ -57,6 +63,7 @@ class _Reader:
     report: Report
     stack: list[_Frame] = field(default_factory=list)
     cases: int = 0
+    declares_results: bool = False
     case_key: CaseKey | None = None
     status: Status = Status.PASS
     current_diagnostic: _Diagnostic | None = None
@@ -80,6 +87,14 @@ class _Reader:
             raise InputError(f"XML nesting exceeds {MAX_DEPTH} levels")
         if tag in ROOTS and parent is not None and parent not in ROOTS:
             raise InputError(f"<{tag}> cannot be inside <{parent}>")
+        if tag in ROOTS and not self.declares_results:
+            # Counts are not used for comparison. They are evidence that a shard
+            # with no rows may have omitted results, not a genuine no-test shard.
+            self.declares_results = any(
+                not _is_zero_count(attributes[name])
+                for name in SUITE_COUNT_ATTRIBUTES
+                if name in attributes
+            )
         if tag == "testcase":
             if parent != "testsuite" or self.case_key is not None:
                 raise InputError("<testcase> must be directly inside a <testsuite>")
@@ -227,8 +242,8 @@ def read_report(paths: Iterable[Path]) -> Report:
                         )
                     parser.Parse(chunk, False)
                 parser.Parse(b"", True)
-            if reader.cases == total_cases:
-                raise InputError("report contains no test cases")
+            if reader.cases == total_cases and reader.declares_results:
+                raise InputError("suite counts claim results but report contains no test cases")
             total_cases = reader.cases
             total_retained = reader.retained_chars
         except (InputError, OSError, RuntimeError, expat.ExpatError) as error:

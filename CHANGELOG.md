@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Accept well-formed zero-test shards alongside populated reports while rejecting entirely empty report groups and shards that declare results without case records.
+
 ## 0.2.0
 
 ### Added
