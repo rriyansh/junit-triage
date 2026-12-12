@@ -1,10 +1,11 @@
 """Deterministic, policy-independent test comparisons."""
+
 from dataclasses import dataclass
 
 from .model import CaseKey, Observations, Report, Status
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Change:
     category: str
     key: CaseKey
@@ -42,7 +43,20 @@ def compare_reports(base: Report, head: Report) -> list[Change]:
         if current is None:
             category = "missing"
         elif current.worst.failing:
-            category = "known_failure" if previous and previous.worst.failing else "new_failure"
+            # Missing or truncated details cannot prove that an existing failure changed.
+            changed_signature = (
+                previous is not None
+                and previous.comparable
+                and current.comparable
+                and bool(current.details.keys() - previous.details.keys())
+            )
+            category = (
+                "known_failure"
+                if previous is not None
+                and previous.worst.failing
+                and not changed_signature
+                else "new_failure"
+            )
         elif previous and previous.worst.failing:
             category = "resolved_failure" if current.worst == Status.PASS else "not_run"
         elif previous is None:

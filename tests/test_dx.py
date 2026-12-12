@@ -1,4 +1,5 @@
 """CLI contracts for CI policy, summaries, and safe Markdown."""
+
 import io
 import json
 import os
@@ -6,12 +7,11 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from junit_triage.cli import main
 from junit_triage.compare import Change
-from junit_triage.model import CaseKey, Observations, Status
+from junit_triage.model import CaseKey, FailureDetail, Observations, Status
 from junit_triage.render import COMMENT_BYTES, render
 
 
@@ -35,9 +35,14 @@ class CLIOptionsTests(unittest.TestCase):
         path.write_text(f"<testsuite>{cases}</testsuite>", encoding="utf-8")
 
     def call(self, *flags: str, tty: bool = False) -> tuple[int, str, str]:
-        with redirect_stdout(_TTY() if tty else io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+        with (
+            redirect_stdout(_TTY() if tty else io.StringIO()) as out,
+            redirect_stderr(io.StringIO()) as err,
+        ):
             try:
-                code = main(["--base", str(self.base), "--head", str(self.head), *flags])
+                code = main(
+                    ["--base", str(self.base), "--head", str(self.head), *flags]
+                )
             except SystemExit as exc:
                 code = int(exc.code)
         return code, out.getvalue(), err.getvalue()
@@ -122,7 +127,9 @@ class CLIOptionsTests(unittest.TestCase):
 
     def test_same_summary_and_output_path_rejected(self) -> None:
         with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(self.summary)}):
-            self.assertEqual(self.call("--step-summary", "--output", str(self.summary))[0], 2)
+            self.assertEqual(
+                self.call("--step-summary", "--output", str(self.summary))[0], 2
+            )
 
     def test_summary_file_limit(self) -> None:
         self.summary.write_bytes(b"a" * 1_048_576)
@@ -139,12 +146,17 @@ class CommentSafetyTests(unittest.TestCase):
     @staticmethod
     def row(name: str, trace: str) -> Change:
         head = Observations()
-        head.add(Status.FAILURE)
-        setattr(head, "details", {"id": SimpleNamespace(message="Synthetic failure", trace=trace)})
+        head.add(
+            Status.FAILURE,
+            (FailureDetail(Status.FAILURE, "id", "Synthetic failure", trace),),
+            comparable=True,
+        )
         return Change("new_failure", CaseKey("class", ("pkg",), name), None, head)
 
     def test_comment_explicitly_includes_escaped_detail(self) -> None:
-        row = self.row("a", "</details><script>x</script>\n\n@team\n::error::\u202e\x1b[31m")
+        row = self.row(
+            "a", "</details><script>x</script>\n\n@team\n::error::\u202e\x1b[31m"
+        )
         comment = render([row], "pr-comment", True)
         self.assertEqual(comment.count("<details>"), 1)
         self.assertEqual(comment.count("</details>"), 1)
@@ -158,7 +170,9 @@ class CommentSafetyTests(unittest.TestCase):
     def test_normal_markdown_does_not_expose_trace(self) -> None:
         row = self.row("a", "sensitive stack content")
         self.assertNotIn("sensitive stack", render([row], "markdown", True))
-        self.assertNotIn("sensitive stack", render([row], "pr-comment", True, summary_only=True))
+        self.assertNotIn(
+            "sensitive stack", render([row], "pr-comment", True, summary_only=True)
+        )
 
     def test_long_trace_truncates_and_keeps_tags_balanced(self) -> None:
         rows = [self.row(f"test-{i}", "🎁&" * 5_000) for i in range(20)]
