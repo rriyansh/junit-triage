@@ -148,7 +148,8 @@ class CommentSafetyTests(unittest.TestCase):
         head = Observations()
         head.add(
             Status.FAILURE,
-            FailureDetail(Status.FAILURE, "id", "Synthetic failure", trace),
+            (FailureDetail(Status.FAILURE, "id", "Synthetic failure", trace),),
+            comparable=True,
         )
         return Change("new_failure", CaseKey("class", ("pkg",), name), None, head)
 
