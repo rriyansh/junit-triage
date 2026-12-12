@@ -48,8 +48,8 @@ jobs:
         shell: bash
         run: |
           python -m pip wheel --no-deps --wheel-dir dist .
-          python -m pip install dist/junit_triage-2.0.0-py3-none-any.whl
-          python -c "from importlib.metadata import version; assert version('junit-triage') == '2.0.0'"
+          python -m pip install dist/junit_triage-2.1.0-py3-none-any.whl
+          python -c "from importlib.metadata import version; assert version('junit-triage') == '2.1.0'"
       - run: python -m pip check
       - run: python -m compileall -q src tests
       - run: python -m unittest discover -s tests -v
@@ -143,4 +143,25 @@ jobs:
           test "$OUTCOME" = failure
           test "$NEW" = 0
           test "$KNOWN" = 2
+          test "$GATE" = true
+
+      - name: Verify count-only output preserves regression gating
+        id: compact_regression
+        continue-on-error: true
+        uses: ./
+        with:
+          base: examples/baseline.xml
+          head: examples/current.xml
+          summary-only: 'true'
+      - name: Verify count-only step outputs
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.compact_regression.outcome }}
+          NEW: ${{ steps.compact_regression.outputs['new-failures'] }}
+          KNOWN: ${{ steps.compact_regression.outputs['known-failures'] }}
+          GATE: ${{ steps.compact_regression.outputs['gate-failed'] }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$NEW" = 1
+          test "$KNOWN" = 1
           test "$GATE" = true
