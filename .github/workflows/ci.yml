@@ -48,8 +48,11 @@ jobs:
         shell: bash
         run: |
           python -m pip wheel --no-deps --wheel-dir dist .
-          python -m pip install dist/junit_triage-2.1.0-py3-none-any.whl
-          python -c "from importlib.metadata import version; assert version('junit-triage') == '2.1.0'"
+          wheels=(dist/junit_triage-*.whl)
+          test "${#wheels[@]}" -eq 1
+          test -f "${wheels[0]}"
+          python -m pip install "${wheels[0]}"
+          python -c "from importlib.metadata import version; from pathlib import Path; import sys; assert version('junit-triage') == Path(sys.argv[1]).name.split('-')[1]" "${wheels[0]}"
       - run: python -m pip check
       - run: python -m compileall -q src tests
       - run: python -m unittest discover -s tests -v
