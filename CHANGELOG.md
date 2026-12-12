@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+### Added
+
+- Choose native composite Action `gate: new`, `any`, or `off` without wrapping the CLI. `fail-on-missing` also works in the Action; the legacy `fail-on-new` input remains valid when `gate` is unset.
+- Verify the strict known-failure policy against the real GitHub Actions composite, and stream a generated 20,000-case report in cross-platform tests.
+- Install the exact release wheel in CI and verify its package version and CLI entry point.
+
+### Fixed
+
+- Reject hard-linked duplicate reports supplied on the same side when the filesystem reports file identity. Independently written files with identical contents still count separately.
+
+### Migrate from 0.2.0
+
+- Update the source or Action pin to `v2.0.0`. This release keeps existing flags, JSON schema version 1, and exit codes 0/1/2. The Action's legacy boolean remains supported. Duplicate hard links are the stricter input check.
+
+### Included from changes after 0.2.0
 
 - Expose new and known failure counts and the selected gate result as GitHub Action step outputs, including when a regression fails the step.
 

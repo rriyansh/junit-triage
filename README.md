@@ -1,18 +1,20 @@
 # JUnit Triage
 
-**Compare JUnit XML reports and see what broke between two CI runs.** JUnit Triage is a local CI test failure triage CLI. It separates new failures, known failures, fixes, and missing tests without a hosted service, credentials, or runtime dependencies.
+**Did this pull request break a test, or was it already failing?** Give JUnit Triage the baseline and current JUnit XML reports. It separates new regressions from known failures, fixes, and missing cases. Run it locally or use it as a CI gate without credentials, runtime dependencies, or report uploads.
 
 [![CI](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/rriyansh/junit-triage)](https://github.com/rriyansh/junit-triage/releases)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## Quickstart: diff test results in CI or locally
+![Actual fixture results: one new failure, one known failure, one resolved failure and one missing test.](docs/result-preview.svg)
+
+## 30-second quickstart
 
 Requires **Python 3.10+**. Install the tagged source release in your active environment:
 
 ```bash
-python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v0.2.0.tar.gz'
+python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.0.0.tar.gz'
 junit-triage --base baseline.xml --head current.xml
 ```
 
@@ -111,7 +113,8 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 ```yaml
 - name: Compare JUnit XML reports
   if: ${{ always() }}
-  uses: rriyansh/junit-triage@v0.2.0
+  id: triage
+  uses: rriyansh/junit-triage@v2.0.0
   with:
     base: |
       artifacts/base-unit.xml
@@ -119,7 +122,7 @@ Add this step **after** you have produced or downloaded base and head JUnit file
     head: |
       artifacts/head-unit.xml
       artifacts/head-integration.xml
-    fail-on-new: 'true'
+    gate: new
     post-summary: 'true'
 ```
 
@@ -127,12 +130,18 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 | --- | --- | --- | --- |
 | `base` | Yes | None | Baseline local path, or one literal path per line for shards |
 | `head` | Yes | None | Current local path, or one literal path per line for shards |
-| `fail-on-new` | No | `true` | Fail the step on new failures. `false` does not suppress invalid inputs. |
+| `gate` | No | Unset | Choose `new` for new failures, `any` for any current failure, or `off` for report-only. An explicit policy overrides `fail-on-new`. |
+| `fail-on-new` | No | `true` | Legacy switch used only when `gate` is unset. `false` does not suppress invalid inputs. |
+| `fail-on-missing` | No | `false` | Additionally fail if a baseline test is missing, unless the result gate is off. |
 | `post-summary` | No | `true` | Append trace-free Markdown to the job summary; does not post a PR comment. |
 
 The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Inputs are paths, not shell commands or glob patterns.
 
-On the source branch (not the v0.2.0 tag), give the step an `id` to read the `new-failures`, `known-failures`, and `gate-failed` outputs in later steps. Outputs are only counts and a Boolean string; report names and diagnostics are never written there. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
+The v2 Action exposes `new-failures`, `known-failures`, and `gate-failed` (for example `${{ steps.triage.outputs['new-failures'] }}`) in later workflow steps. Outputs are only counts and a Boolean string; report names and diagnostics are never written there. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
+
+### Upgrade from v0.2.0
+
+Change the Action or package pin to `v2.0.0`. Existing CLI flags, Action inputs, JSON schema version, and exit codes are unchanged. You can leave `fail-on-new` in place or replace it with `gate: new` or `gate: 'off'`. Intentional behavior change: two hard links to the same report on one side now raise an input error instead of inflating the attempt count. Distinct files with identical content still count separately.
 
 ### Save GitHub PR comment Markdown
 
@@ -153,7 +162,7 @@ Every recipe assumes the generating/downloading steps have made matching base an
 junit-triage:
   image: python:3.12-slim
   script:
-    - python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v0.2.0.tar.gz'
+    - python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.0.0.tar.gz'
     - junit-triage --base artifacts/base.xml --head artifacts/head.xml --format markdown --output triage.md
   artifacts:
     when: always
@@ -174,7 +183,7 @@ stage('JUnit comparison') {
   steps {
     sh '''
       python3 -m venv .triage-venv
-      .triage-venv/bin/python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v0.2.0.tar.gz'
+      .triage-venv/bin/python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.0.0.tar.gz'
       .triage-venv/bin/junit-triage --base artifacts/base.xml --head artifacts/head.xml --format markdown --output triage.md
     '''
   }
@@ -197,7 +206,7 @@ For a Docker executor with Python 3.10+, add these steps after the producing ste
     name: Compare JUnit test results
     shell: /bin/bash -eo pipefail
     command: |
-      python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v0.2.0.tar.gz'
+      python -m pip install 'https://github.com/rriyansh/junit-triage/archive/refs/tags/v2.0.0.tar.gz'
       junit-triage --base artifacts/base.xml --head artifacts/current/head.xml --format markdown --output triage.md
 - store_artifacts:
     path: triage.md
@@ -252,7 +261,7 @@ Reproduce a large two-report benchmark from a checkout. The script generates the
 PYTHONPATH=src python scripts/benchmark.py --cases 200000 --repeats 3
 ```
 
-On one Linux x86-64 machine with Python 3.12.16, comparing two synthetic 200,000-case reports (22.3 MB total) took a **4.885 s median** over three untraced runs. A separate `tracemalloc` run recorded **221.82 MiB** of peak Python allocations, not total process RSS. This is a reproducible workload, not a throughput promise for arbitrary reports.
+On one Linux x86-64 machine with Python 3.12.16, comparing two synthetic 200,000-case reports (22.3 MB total) took a **4.102 s median** over three untraced runs. A separate `tracemalloc` run recorded **221.82 MiB** of peak Python allocations, not total process RSS. This is a reproducible workload, not a throughput promise for arbitrary reports.
 
 ## Troubleshooting
 

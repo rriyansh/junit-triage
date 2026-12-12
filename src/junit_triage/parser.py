@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
 from typing import NoReturn
 from xml.parsers import expat
@@ -207,6 +208,7 @@ def read_report(paths: Iterable[Path]) -> Report:
     """Merge shards; repeated logical cases are kept as separate observations."""
     report: Report = {}
     seen: set[Path] = set()
+    seen_files: set[tuple[int, int]] = set()
     total_bytes = total_cases = total_retained = 0
     for index, path in enumerate(paths):
         if index >= MAX_FILES:
@@ -233,6 +235,16 @@ def read_report(paths: Iterable[Path]) -> Report:
             parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
             file_bytes = 0
             with resolved.open("rb") as stream:
+                # Check the opened file, not only its path: hard links resolve
+                # to different names but still refer to the same report.
+                info = os.fstat(stream.fileno())
+                if info.st_ino:
+                    file_id = (info.st_dev, info.st_ino)
+                    if file_id in seen_files:
+                        raise InputError(
+                            "the same report was supplied more than once on this side"
+                        )
+                    seen_files.add(file_id)
                 for chunk in iter(lambda: stream.read(65_536), b""):
                     file_bytes += len(chunk)
                     total_bytes += len(chunk)
