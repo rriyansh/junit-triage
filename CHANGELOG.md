@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ignore Node.js stack line and column shifts in absolute checkout paths with spaces.
 - Add a ten-case JUnit XML example that verifies normalized failures, real regressions, and gate behavior in the CLI and composite action.
 
 ## 2.1.0
