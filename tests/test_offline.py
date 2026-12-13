@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
+from junit_triage.cli import main
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -41,8 +43,7 @@ class OfflineReportTests(unittest.TestCase):
                 encoding="utf-8",
             )
             common = ("--base", str(base), "--head", str(head), "--format", "html")
-            blocked = self.run_cli(*common, "--output", str(out))
-            self.assertEqual(blocked.returncode, 1)
+            self.assertEqual(main([*common, "--output", str(out)]), 1)
             doc = out.read_text(encoding="utf-8")
             self.assertIn("&lt;CASE &amp; &quot;checkout&quot;&gt;", doc)
             self.assertNotIn(literal, doc)
@@ -50,8 +51,15 @@ class OfflineReportTests(unittest.TestCase):
             self.assertNotIn("private trace", doc)
             self.assertNotIn("<script", doc)
             self.assertIn("default-src 'none'", doc)
-            compact = self.run_cli(*common, "--exit-zero", "--summary-only")
-            self.assertEqual(compact.returncode, 0)
-            self.assertIn("gate-disabled", compact.stdout)
-            self.assertNotIn("&lt;CASE", compact.stdout)
-            self.assertNotIn("<details", compact.stdout)
+            self.assertEqual(main([*common, "--exit-zero", "--summary-only", "--output", str(out)]), 0)
+            compact = out.read_text(encoding="utf-8")
+            self.assertIn("gate-disabled", compact)
+            self.assertNotIn("&lt;CASE", compact)
+            self.assertNotIn("<details", compact)
+            self.assertEqual(main([
+                "--base", str(base), "--head", str(base), "--format", "html", "--output", str(out),
+            ]), 0)
+            same = out.read_text(encoding="utf-8")
+            self.assertIn("gate-passed", same)
+            self.assertIn("No changes were found", same)
+
