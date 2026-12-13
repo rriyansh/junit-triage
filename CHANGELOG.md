@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 (source; not tagged)
 
 - Compare diagnostics from persistent Maven Surefire/Failsafe retries without including embedded retry logs or treating a recovered retry as a failure.
 
