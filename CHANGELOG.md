@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a standalone HTML report and a runnable sample generated from the same CLI comparison. No scripts, network resources, or failure traces.
+
 ## 2.1.0
 
 - Add the optional `summary-only` composite Action input. It omits test identities from both the log and the job summary while keeping gate behavior and step outputs unchanged.

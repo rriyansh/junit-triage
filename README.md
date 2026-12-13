@@ -9,6 +9,26 @@
 
 ![Actual fixture results: one new failure, one known failure, one resolved failure and one missing test.](docs/result-preview.svg)
 
+## See a real comparison first
+
+[Download the example report](https://raw.githubusercontent.com/rriyansh/junit-triage/main/docs/try.html)
+and open it in a browser. Expand categories to see why a test was classified as
+new, known, resolved, or missing. The example is generated from this repo’s
+checked-in XML using the same comparison engine as the CLI and GitHub Action.
+
+Generate an offline report for your own files using the current source checkout (the v2.1.0 tag predates HTML export):
+
+```bash
+python -m pip install .
+junit-triage --base baseline.xml --head current.xml --format html --output triage.html
+```
+
+Open `triage.html` in your browser. It has no scripts, external assets, or
+failure traces. It still contains test names, so review before sharing. The
+CLI retains its usual gate exit codes: `1` means the selected gate found a
+blocking result, even though it saved the report. Add `--summary-only` to omit
+case names; use `--exit-zero` only when you explicitly want to disable the gate.
+
 ## 30-second quickstart
 
 Requires **Python 3.10+**. Install the tagged source release in your active environment:
@@ -227,7 +247,7 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 | `--fail-on-any` | Gate on any current failure, including known failures. |
 | `--exit-zero` | Suppress result gates, including missing cases. Input and output errors still exit `2`. |
 | `--fail-on-missing` | Also gate when a baseline case is absent from the current reports, unless `--exit-zero` is used. |
-| `--format text\|markdown\|json\|pr-comment` | Select output. Default: `text`. PR-comment mode is the only format that includes stack trace text. |
+| `--format text\|markdown\|json\|pr-comment\|html` | Select output. Default: `text`. PR-comment mode is the only format that includes stack trace text. |
 | `--summary-only` | Include counts and result status without per-test rows, including in JSON. |
 | `--color`, `--no-color` | Override automatic terminal coloring for text output. Automatic coloring respects `NO_COLOR`. |
 | `--step-summary` | Append trace-free Markdown to `$GITHUB_STEP_SUMMARY`. Missing or unwritable summary paths are input/output errors. |
