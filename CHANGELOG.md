@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare diagnostics from persistent Maven Surefire/Failsafe retries without including embedded retry logs or treating a recovered retry as a failure.
+
 - Expose blocking category IDs in CLI JSON and Action output, with separate Action counts for missing and previously failing, now-skipped tests.
 
 - Add an opt-in CLI and Action gate for previously failing tests that were only skipped in the head reports.

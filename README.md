@@ -120,6 +120,8 @@ junit-triage \
 
 JSON keeps `schema_version: 1` and adds normalized fingerprint IDs and their comparability status, without raw diagnostics. The CLI's `gate_reasons` array contains only the categories that blocked the run (or is empty when the gate passed or was disabled). `--summary-only` omits the `cases` array. A completed comparison still writes the report when it exits `1`. Preserve the output on job failure if your CI consumes it. A test identity is `classname` plus the original `name`, including any parameterized suffix, or the named suite path plus `name` when there is no class. Compare each platform separately when it emits the same test identities.
 
+For [Maven Surefire/Failsafe retries](https://maven.apache.org/surefire/maven-surefire-plugin/examples/rerun-failing-tests.html), diagnostics from `rerunFailure` and `rerunError` on persistently failing test cases also contribute to signature comparison. Nested retry stdout/stderr is ignored, and these diagnostic elements don’t add separate case observations. A successful retry reported as a `flakyFailure` or `flakyError` stays a pass.
+
 ## Why use a CI test failure triage CLI?
 
 | | JUnit Triage | Manual CI log digging | Hosted test dashboards |
