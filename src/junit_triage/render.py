@@ -1,4 +1,4 @@
-"""Safe text, Markdown, GitHub comment, and versioned JSON rendering."""
+"""Safe text, Markdown, GitHub comment, standalone HTML, and JSON rendering."""
 import html
 import json
 import re
@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from typing import Protocol, cast
 
 from .compare import CATEGORIES, Change
+from .offline import render_offline
 
 TITLES = {
     "new_failure": "New failures",
@@ -101,11 +102,16 @@ def render(
             indent=2,
         ) + "\n"
 
+    gate = "disabled" if gate_disabled else ("failed" if blocked else "passed")
+    if output_format == "html":
+        return render_offline(
+            changes, summary, TITLES, gate=gate, summary_only=summary_only, visible=visible
+        )
+
     comment = output_format == "pr-comment"
     md = output_format == "markdown" or comment
     if comment:
         max_bytes = min(max_bytes, COMMENT_BYTES) if max_bytes is not None else COMMENT_BYTES
-    gate = "disabled" if gate_disabled else ("failed" if blocked else "passed")
     if color and not md and not gate_disabled:
         ansi = "31" if blocked else "32"
         gate = f"\x1b[{ansi}m{gate}\x1b[0m"

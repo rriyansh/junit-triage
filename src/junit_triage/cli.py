@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
     )
     parser.add_argument("--base", type=Path, action="append", required=True, help="baseline XML; repeat for shards")
     parser.add_argument("--head", type=Path, action="append", required=True, help="current XML; repeat for shards")
-    parser.add_argument("--format", choices=("text", "markdown", "json", "pr-comment"), default="text")
+    parser.add_argument("--format", choices=("text", "markdown", "json", "pr-comment", "html"), default="text")
     parser.add_argument("--output", type=Path, help="write the result atomically to this file")
     parser.add_argument("--fail-on-missing", action="store_true", help="also fail if a baseline case is missing")
     policy = parser.add_mutually_exclusive_group()
