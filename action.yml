@@ -23,6 +23,12 @@ inputs:
   fail-on-not-run:
     description: Also gate on previous failures that were only skipped in the current reports unless gate is off.
     default: 'false'
+  format:
+    description: Report format (text, markdown, json, or html). The job summary stays Markdown.
+    default: text
+  output:
+    description: Optional report file path. Parent directory must exist; use an artifact upload step to retain it.
+    default: ''
   post-summary:
     description: Append a Markdown report to the GitHub Actions job summary. Does not post a PR comment.
     default: 'true'
@@ -66,6 +72,8 @@ runs:
         JUNIT_TRIAGE_GATE: ${{ inputs.gate }}
         JUNIT_TRIAGE_FAIL_ON_MISSING: ${{ inputs['fail-on-missing'] }}
         JUNIT_TRIAGE_FAIL_ON_NOT_RUN: ${{ inputs['fail-on-not-run'] }}
+        JUNIT_TRIAGE_FORMAT: ${{ inputs.format }}
+        JUNIT_TRIAGE_OUTPUT: ${{ inputs.output }}
         JUNIT_TRIAGE_POST_SUMMARY: ${{ inputs['post-summary'] }}
         JUNIT_TRIAGE_SUMMARY_ONLY: ${{ inputs['summary-only'] }}
       run: python -I "$JUNIT_TRIAGE_ACTION_PATH/scripts/action_runner.py"

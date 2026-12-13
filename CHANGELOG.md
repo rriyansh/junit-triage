@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Save an optional JSON or offline HTML report directly from the composite Action without re-running the comparison.
+
 ## 2.2.0 (source; not tagged)
 
 - Compare diagnostics from persistent Maven Surefire/Failsafe retries without including embedded retry logs or treating a recovered retry as a failure.

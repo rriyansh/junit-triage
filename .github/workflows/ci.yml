@@ -106,6 +106,8 @@ jobs:
           base: examples/baseline.xml
           head: examples/current.xml
           post-summary: 'false'
+          format: json
+          output: triage-regression.json
       - name: Verify failure was observed
         shell: bash
         env:
@@ -118,6 +120,13 @@ jobs:
           test "$NEW_FAILURES" = 1
           test "$KNOWN_FAILURES" = 1
           test "$GATE_FAILED" = true
+          python - <<'PYTHON'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("triage-regression.json").read_text(encoding="utf-8"))
+          assert report["gate_reasons"] == ["new_failure"]
+          PYTHON
       - name: Disable exit gate for the same regression
         uses: ./
         with:

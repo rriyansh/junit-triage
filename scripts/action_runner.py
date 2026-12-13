@@ -40,6 +40,10 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
     )
     post_summary = boolean_input(environ.get("JUNIT_TRIAGE_POST_SUMMARY", "true"), "post-summary")
     summary_only = boolean_input(environ.get("JUNIT_TRIAGE_SUMMARY_ONLY", "false"), "summary-only")
+    output_format = environ.get("JUNIT_TRIAGE_FORMAT", "text").strip().lower()
+    if output_format not in ("text", "markdown", "json", "html"):
+        raise InputError("'format' must be text, markdown, json, or html")
+    output = environ.get("JUNIT_TRIAGE_OUTPUT", "")
     # Using --key=value also handles a path starting with '-'.
     args = [*(f"--base={path}" for path in base), *(f"--head={path}" for path in head)]
     args.append(gate_flags[selected_gate] if selected_gate else (
@@ -49,6 +53,12 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
         args.append("--fail-on-missing")
     if fail_on_not_run:
         args.append("--fail-on-not-run")
+    if output_format != "text":
+        args.append(f"--format={output_format}")
+    if output:
+        if not output.strip():
+            raise InputError("'output' requires a nonblank file path")
+        args.append(f"--output={output}")
     if post_summary:
         args.append("--step-summary")
     if summary_only:

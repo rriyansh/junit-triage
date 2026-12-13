@@ -172,12 +172,23 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 | `fail-on-new` | No | `true` | Legacy switch used only when `gate` is unset. `false` does not suppress invalid inputs. |
 | `fail-on-not-run` | No | `false` | Additionally fail when a previously failing case has only skipped observations in the head reports, unless the result gate is off. |
 | `fail-on-missing` | No | `false` | Additionally fail if a baseline test is missing, unless the result gate is off. |
+| `format` | No | `text` | The primary report format: `text`, `markdown`, `json`, or `html`. Does not change the GitHub job summary. |
+| `output` | No | Unset | Atomically save the primary report to a file instead of standard output. The directory must already exist. |
 | `post-summary` | No | `true` | Append trace-free Markdown to the job summary; does not post a PR comment. |
-| `summary-only` | No | `false` | Show counts without test identities in the log and summary. Gate and outputs are unchanged. |
+| `summary-only` | No | `false` | Show counts without test identities in the primary report and job summary. Gate and outputs are unchanged. |
 
 The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Inputs are paths, not shell commands or glob patterns.
 
 The Action exposes `new-failures`, `known-failures`, `missing-tests`, `not-run-tests`, `gate-failed`, and `gate-reasons` in later workflow steps (for example `${{ steps.triage.outputs['missing-tests'] }}`). `gate-reasons` is an empty string unless a policy blocked; otherwise it lists the applicable category IDs in this order: `new_failure`, `known_failure`, `missing`, `not_run`. Report names and diagnostics are never written to step outputs. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
+
+### Keep a report artifact when the gate fails
+
+On current source, add `format: json` and `output: triage.json` under the triage step's
+`with:` inputs. Use `format: html` and `output: triage.html` for a report that can be
+opened offline. The Action writes the file before returning a gate failure; run
+your artifact step with `if: ${{ always() }}` and pass it the same path. Keep
+`post-summary: 'true'` if you also want the short Markdown summary in GitHub.
+A full report can contain test names; use `summary-only: 'true'` for counts only.
 
 ### Upgrade from v0.2.0
 
