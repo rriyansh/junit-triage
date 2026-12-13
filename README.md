@@ -9,6 +9,21 @@
 
 ![Actual fixture results: one new failure, one known failure, one resolved failure and one missing test.](docs/result-preview.svg)
 
+## Quickstart & Run Commands
+
+Python 3.10+.
+
+None. No `.env.example` or required runtime variables.
+
+```bash
+git clone --branch main https://github.com/rriyansh/junit-triage.git && cd junit-triage
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/junit-triage --base examples/baseline.xml --head examples/current.xml --format html --output triage.html --exit-zero
+```
+
+Open `triage.html` in a browser. The checked-in XML intentionally contains a new failure: remove `--exit-zero` to use the default CI gate and expect exit 1 for this fixture. This is a CLI, not a web service.
+
 ## See a real comparison first
 
 [Download the example report](https://raw.githubusercontent.com/rriyansh/junit-triage/main/docs/try.html)
