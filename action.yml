@@ -1,0 +1,58 @@
+name: JUnit Triage
+description: Compare baseline and current JUnit XML reports and gate your job on newly failing tests.
+branding:
+  icon: check-circle
+  color: purple
+inputs:
+  base:
+    description: Baseline JUnit XML paths, one per line, relative to the workspace or absolute.
+    required: true
+  head:
+    description: Current JUnit XML paths, one per line, relative to the workspace or absolute.
+    required: true
+  fail-on-new:
+    description: Legacy switch for the new-failure gate when gate is not set. Invalid inputs still fail when false.
+    default: 'true'
+  gate:
+    description: Optional result policy (new, any, or off). Overrides the legacy fail-on-new input when set.
+    required: false
+    default: ''
+  fail-on-missing:
+    description: Also gate on missing baseline tests unless gate is off.
+    default: 'false'
+  post-summary:
+    description: Append a Markdown report to the GitHub Actions job summary. Does not post a PR comment.
+    default: 'true'
+  summary-only:
+    description: Show counts only in the job log and job summary without changing the gate or step outputs.
+    default: 'false'
+outputs:
+  new-failures:
+    description: Newly failing test count (decimal).
+    value: ${{ steps.compare.outputs['new-failures'] }}
+  known-failures:
+    description: Previously known failing test count (decimal).
+    value: ${{ steps.compare.outputs['known-failures'] }}
+  gate-failed:
+    description: Whether the selected policy blocked the run (true or false).
+    value: ${{ steps.compare.outputs['gate-failed'] }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.12'
+    - name: Compare JUnit XML
+      id: compare
+      shell: bash
+      env:
+        JUNIT_TRIAGE_ACTION_PATH: ${{ github.action_path }}
+        JUNIT_TRIAGE_BASE: ${{ inputs.base }}
+        JUNIT_TRIAGE_HEAD: ${{ inputs.head }}
+        JUNIT_TRIAGE_FAIL_ON_NEW: ${{ inputs['fail-on-new'] }}
+        JUNIT_TRIAGE_GATE: ${{ inputs.gate }}
+        JUNIT_TRIAGE_FAIL_ON_MISSING: ${{ inputs['fail-on-missing'] }}
+        JUNIT_TRIAGE_POST_SUMMARY: ${{ inputs['post-summary'] }}
+        JUNIT_TRIAGE_SUMMARY_ONLY: ${{ inputs['summary-only'] }}
+      run: python -I "$JUNIT_TRIAGE_ACTION_PATH/scripts/action_runner.py"

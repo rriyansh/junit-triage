@@ -1,0 +1,41 @@
+name: Bug report
+description: Report incorrect JUnit parsing, comparisons, rendering, or CI behavior.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic reports. Do not share secrets, production logs, or vulnerabilities here. For vulnerabilities see SECURITY.md.
+  - type: input
+    id: versions
+    attributes:
+      label: JUnit Triage, Python, runner and XML producer versions
+      placeholder: "0.2.0, Python 3.12, GitHub Actions, pytest"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Paste redacted synthetic base/head XML and the exact command or Action inputs.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual output
+      description: Include observed and expected exit codes, if applicable.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - XML parser or report limits
+        - Comparison or signatures
+        - CLI or output
+        - Composite GitHub Action
+        - Other
+    validations:
+      required: true

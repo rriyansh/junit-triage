@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+triage.json
+triage.md
+
+# Local type, lint, coverage, and benchmark artifacts
+.mypy_cache/
+.ruff_cache/
+.coverage.*
+coverage.xml
+htmlcov/
+benchmark-results.json
