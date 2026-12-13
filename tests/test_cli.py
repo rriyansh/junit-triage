@@ -97,6 +97,28 @@ class CLITests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Known: 1", text)
 
+    def test_pass_in_one_shard_is_not_hidden_by_skip_in_another(self):
+        self.base.write_text(
+            '<testsuite><testcase name="a"><failure/></testcase></testsuite>', encoding="utf-8"
+        )
+        self.head.write_text('<testsuite><testcase name="a"/></testsuite>', encoding="utf-8")
+        skip_shard = self.head.with_name("skip-shard.xml")
+        skip_shard.write_text(
+            '<testsuite><testcase name="a"><skipped/></testcase></testsuite>',
+            encoding="utf-8",
+        )
+        code, output, error = self.invoke("--head", str(skip_shard), "--format", "json")
+        self.assertEqual((code, error), (0, ""))
+        report = json.loads(output)
+        self.assertEqual(report["counts"]["resolved_failure"], 1)
+        self.assertEqual(report["counts"]["not_run"], 0)
+        row = report["cases"][0]
+        self.assertEqual(row["head"]["status"], "pass")
+        self.assertEqual(row["head"]["attempts"], {"pass": 1, "skip": 1})
+        code, text, _ = self.invoke("--head", str(skip_shard))
+        self.assertEqual(code, 0)
+        self.assertIn("- a (failure → pass)", text)
+
     def test_missing_flag_exits_one_without_failures(self):
         self.head.write_text('<testsuite><testcase name="new"/></testsuite>', encoding="utf-8")
         self.assertEqual(self.invoke()[0], 0)
