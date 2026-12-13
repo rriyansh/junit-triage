@@ -14,10 +14,10 @@ jobs:
     name: Lint, types, and coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: python -m pip install -e . coverage==7.12.0 mypy==1.19.1 ruff==0.14.10
@@ -38,10 +38,10 @@ jobs:
           - {os: windows-latest, python: '3.12'}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Build and install release wheel
@@ -90,7 +90,7 @@ jobs:
     name: Real composite action smoke test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Compare identical reports and post the summary
@@ -168,3 +168,22 @@ jobs:
           test "$NEW" = 1
           test "$KNOWN" = 1
           test "$GATE" = true
+
+      - name: Compare ten normalized signature fixtures
+        id: signature_fixture
+        uses: ./
+        with:
+          base: examples/signatures-ten-base.xml
+          head: examples/signatures-ten-head.xml
+          gate: 'off'
+          post-summary: 'true'
+      - name: Verify normalized signature fixture outputs
+        shell: bash
+        env:
+          NEW: ${{ steps.signature_fixture.outputs['new-failures'] }}
+          KNOWN: ${{ steps.signature_fixture.outputs['known-failures'] }}
+          GATE: ${{ steps.signature_fixture.outputs['gate-failed'] }}
+        run: |
+          test "$NEW" = 3
+          test "$KNOWN" = 4
+          test "$GATE" = false

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add a standalone HTML report and a runnable sample generated from the same CLI comparison. No scripts, network resources, or failure traces.
+- Add a ten-case JUnit XML example that verifies normalized failures, real regressions, and gate behavior in the CLI and composite action.
 
 ## 2.1.0
 
