@@ -173,8 +173,8 @@ jobs:
         id: signature_fixture
         uses: ./
         with:
-          base: examples/signatures-base.xml
-          head: examples/signatures-head.xml
+          base: examples/signatures-ten-base.xml
+          head: examples/signatures-ten-head.xml
           gate: 'off'
           post-summary: 'true'
       - name: Verify normalized signature fixture outputs

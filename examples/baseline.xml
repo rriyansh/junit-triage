@@ -1,9 +1,0 @@
-<testsuites>
-  <testsuite name="checkout" tests="5" failures="2">
-    <testcase classname="demo.checkout" name="adds_item"/>
-    <testcase classname="demo.checkout" name="rejects_expired_coupon"/>
-    <testcase classname="demo.checkout" name="handles_timeout"><failure/></testcase>
-    <testcase classname="demo.checkout" name="restores_cart"><failure/></testcase>
-    <testcase classname="demo.checkout" name="exports_receipt"/>
-  </testsuite>
-</testsuites>

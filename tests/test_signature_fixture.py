@@ -12,8 +12,8 @@ class SignatureFixtureTests(unittest.TestCase):
         examples = Path(__file__).resolve().parents[1] / "examples"
         cli = [
             sys.executable, "-m", "junit_triage",
-            "--base", str(examples / "signatures-base.xml"),
-            "--head", str(examples / "signatures-head.xml"),
+            "--base", str(examples / "signatures-ten-base.xml"),
+            "--head", str(examples / "signatures-ten-head.xml"),
             "--format", "json",
         ]
         result = subprocess.run(cli, capture_output=True, encoding="utf-8", check=False)
