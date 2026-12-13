@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Discover sharded JUnit reports with opt-in CLI and Action glob inputs; unmatched or overlapping inputs fail the gate with an input error.
+- Skip case ordering for counts-only comparisons while keeping counts, outputs, and gate decisions unchanged.
+
 - Ignore Node.js stack line and column shifts in absolute checkout paths with spaces.
 - Add a ten-case JUnit XML example that verifies normalized failures, real regressions, and gate behavior in the CLI and composite action.
 - Treat passing and skipped shards as an observed pass when no failures occurred, preserving both attempt counts.

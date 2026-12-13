@@ -36,9 +36,10 @@ CATEGORIES = (
 )
 
 
-def compare_reports(base: Report, head: Report) -> list[Change]:
+def compare_reports(base: Report, head: Report, *, ordered: bool = True) -> list[Change]:
     changes: list[Change] = []
-    for key in sorted(base.keys() | head.keys()):
+    keys = base.keys() | head.keys()
+    for key in sorted(keys) if ordered else keys:
         previous, current = base.get(key), head.get(key)
         if current is None:
             category = "missing"

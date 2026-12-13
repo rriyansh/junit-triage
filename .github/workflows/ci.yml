@@ -126,6 +126,12 @@ jobs:
           fail-on-new: 'false'
           post-summary: 'false'
 
+      - name: Discover sharded inputs with the real composite action
+        uses: ./
+        with:
+          base-glob: examples/base*.xml
+          head-glob: examples/base*.xml
+          summary-only: 'true'
       - name: Gate on a known failure via the explicit any policy
         id: known_regression
         continue-on-error: true

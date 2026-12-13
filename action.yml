@@ -5,11 +5,17 @@ branding:
   color: purple
 inputs:
   base:
-    description: Baseline JUnit XML paths, one per line, relative to the workspace or absolute.
-    required: true
+    description: Baseline JUnit XML paths, one per line. Required unless base-glob is provided.
+    required: false
   head:
-    description: Current JUnit XML paths, one per line, relative to the workspace or absolute.
-    required: true
+    description: Current JUnit XML paths, one per line. Required unless head-glob is provided.
+    required: false
+  base-glob:
+    description: Baseline shard patterns, one per line, without recursive double-star.
+    required: false
+  head-glob:
+    description: Current shard patterns, one per line, without recursive double-star.
+    required: false
   fail-on-new:
     description: Legacy switch for the new-failure gate when gate is not set. Invalid inputs still fail when false.
     default: 'true'
@@ -50,6 +56,8 @@ runs:
         JUNIT_TRIAGE_ACTION_PATH: ${{ github.action_path }}
         JUNIT_TRIAGE_BASE: ${{ inputs.base }}
         JUNIT_TRIAGE_HEAD: ${{ inputs.head }}
+        JUNIT_TRIAGE_BASE_GLOB: ${{ inputs['base-glob'] }}
+        JUNIT_TRIAGE_HEAD_GLOB: ${{ inputs['head-glob'] }}
         JUNIT_TRIAGE_FAIL_ON_NEW: ${{ inputs['fail-on-new'] }}
         JUNIT_TRIAGE_GATE: ${{ inputs.gate }}
         JUNIT_TRIAGE_FAIL_ON_MISSING: ${{ inputs['fail-on-missing'] }}
