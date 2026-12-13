@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ignore volatile goroutine IDs and frame addresses in Go panic traces so the same failure does not block CI again.
+
 - Save an optional JSON or offline HTML report directly from the composite Action without re-running the comparison.
 
 ## 2.2.0 (source; not tagged)

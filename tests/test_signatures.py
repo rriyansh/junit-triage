@@ -71,6 +71,47 @@ class SignatureTests(unittest.TestCase):
             self.detail("", a.replace(":123", ":88")).fingerprint,
         )
 
+    def test_go_panic_keeps_identity_when_stack_execution_details_change(self):
+        first = (
+            "panic: duplicate task\n\n"
+            "goroutine 7 gp=0xc0001a4000 m=1 mp=0xc000100008 [running]:\n"
+            "example.com/worker.process()\n"
+            "\t/tmp/go project/worker.go:31 +0x52 fp=0xc000064f18 sp=0xc000064ec0 pc=0x481052\n"
+            "created by main.main in goroutine 1\n"
+            "\t/tmp/go project/main.go:18 +0x25"
+        )
+        second = (
+            "panic: duplicate task\n\n"
+            "goroutine 19 gp=0xc000185000 m=2 mp=0xc000188008 [running]:\n"
+            "example.com/worker.process()\n"
+            "\t/tmp/go project/worker.go:88 +0x87 fp=0xc000085118 sp=0xc0000850c0 pc=0x488087\n"
+            "created by main.main in goroutine 12\n"
+            "\t/tmp/go project/main.go:33 +0x89"
+        )
+        baseline = self.detail("", first)
+        self.assertEqual(baseline.fingerprint, self.detail("", second).fingerprint)
+        self.assertIn(" +0x52 fp=", baseline.trace)
+        for old, new in (
+            ("duplicate task", "cancelled task"),
+            ("worker.go", "dispatch.go"),
+            ("worker.process", "worker.dispatch"),
+            ("[running]", "[chan receive]"),
+        ):
+            with self.subTest(old=old):
+                self.assertNotEqual(
+                    baseline.fingerprint, self.detail("", second.replace(old, new)).fingerprint,
+                )
+
+    def test_go_panic_without_system_stack_fields(self):
+        first = "goroutine 7 [running]:\nmain.main()\n\tmain.go:12 +0x34"
+        second = "goroutine 8 [running]:\nmain.main()\n\tmain.go:36 +0x48"
+        self.assertEqual(self.detail("", first).fingerprint, self.detail("", second).fingerprint)
+
+    def test_go_like_assertion_numbers_are_not_stack_metadata(self):
+        first = "goroutine 7 was expected\nmask.go:3 +0x34"
+        second = "goroutine 7 was expected\nmask.go:3 +0xff"
+        self.assertNotEqual(self.detail(first).fingerprint, self.detail(second).fingerprint)
+
     def test_node_trace_line_and_column(self):
         a = "Error: bad\n    at handler (/workspace/project/test.ts:12:4)"
         self.assertEqual(
