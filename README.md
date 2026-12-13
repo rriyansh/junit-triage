@@ -1,5 +1,31 @@
 # JUnit Triage
 
+![Actual fixture comparison: the CI gate detects one new failure.](docs/readme-live-demo.gif)
+
+[See the reproducible fixture](https://github.com/rriyansh/junit-triage#see-a-real-comparison-first)
+
+### Three-command quickstart
+
+Python 3.11+ and Git. The checked-in comparison intentionally exits 1 because it contains a new failure.
+
+```sh
+git clone https://github.com/rriyansh/junit-triage.git && cd junit-triage
+python3 -m venv .venv && .venv/bin/python -m pip install .
+.venv/bin/junit-triage --base examples/baseline.xml --head examples/current.xml
+```
+
+### How the pieces fit together
+
+```mermaid
+flowchart LR
+  A["Baseline and current JUnit XML"] --> B["Normalize test identities"] --> C["Compare outcomes and signatures"] --> D["Exit code and report"]
+```
+
+### What I learned
+
+A red build is an input to investigation, not the whole explanation. Separate new, known, resolved, and missing results so reviewers can act on the difference.
+
+
 **Did this pull request break a test, or was it already failing?** Give JUnit Triage the baseline and current JUnit XML reports. It separates new regressions from known failures, fixes, and missing cases. Run it locally or use it as a CI gate without credentials, runtime dependencies, or report uploads.
 
 [![CI](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml)
