@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Signature examples" tests="10">
+  <testcase classname="Example" name="timestamp"><failure message="Finished 2026-02-01T12:34:56.234Z"/></testcase>
+  <testcase classname="Example" name="address"><error message="&lt;Service object at 0x7fcb3155&gt;"/></testcase>
+  <testcase classname="Example" name="python_trace"><failure type="E">File "tests/a.py", line 105, in test_api</failure></testcase>
+  <testcase classname="Example" name="node_trace"><error type="Error">Error: bad
+    at handler (/work/test.ts:12:4)</error></testcase>
+  <testcase classname="Example" name="invoice[code=404]"><failure message="expected 500 got 200"/></testcase>
+  <testcase classname="Example" name="source_change"><error type="Error">Error: bad
+    at handler (/work/test.ts:12:4)</error></testcase>
+  <testcase classname="Example" name="fresh_failure"></testcase>
+  <testcase classname="Example" name="fixed"><failure/></testcase>
+  <testcase classname="Example" name="skipped"><failure/></testcase>
+  <testcase classname="Example" name="stable"></testcase>
+</testsuite>
