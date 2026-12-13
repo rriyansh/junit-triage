@@ -114,6 +114,8 @@ class ActionRunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Previously failing now skipped: 1", summary or "")
         self.assertIn("gate-failed=true", outputs or "")
+        self.assertIn("not-run-tests=1", outputs or "")
+        self.assertIn("gate-reasons=not_run", outputs or "")
 
     def run_action(self, *, identical: bool = False, gate: bool = True, summary: bool = True,
                    missing: bool = False, output_alias: str | None = None,
@@ -168,7 +170,10 @@ class ActionRunnerTests(unittest.TestCase):
         result, summary, outputs = self.run_action()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("New failures: 1", summary or "")
-        self.assertEqual((outputs or "").split(), ["new-failures=1", "known-failures=0", "gate-failed=true"])
+        self.assertEqual(dict(line.split("=", 1) for line in (outputs or "").split()), {
+            "new-failures": "1", "known-failures": "0", "gate-failed": "true",
+            "missing-tests": "0", "not-run-tests": "0", "gate-reasons": "new_failure",
+        })
 
     def test_summary_only_hides_case_names_without_changing_gate_or_counts(self) -> None:
         baseline, full_summary, full_outputs = self.run_action()
@@ -203,10 +208,10 @@ class ActionRunnerTests(unittest.TestCase):
         default, _, default_out = self.run_action(known_failure=True)
         strict, _, strict_out = self.run_action(known_failure=True, explicit_gate="any")
         self.assertEqual((default.returncode, strict.returncode), (0, 1))
-        self.assertEqual((default_out or "").split(),
-                         ["new-failures=0", "known-failures=1", "gate-failed=false"])
-        self.assertEqual((strict_out or "").split(),
-                         ["new-failures=0", "known-failures=1", "gate-failed=true"])
+        self.assertIn("known-failures=1", default_out or "")
+        self.assertIn("gate-reasons=\n", default_out or "")
+        self.assertIn("known-failures=1", strict_out or "")
+        self.assertIn("gate-reasons=known_failure", strict_out or "")
 
     def test_gate_off_is_explicit_and_still_reports_counts(self) -> None:
         result, _, outputs = self.run_action(explicit_gate="off")

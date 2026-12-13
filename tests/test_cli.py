@@ -140,6 +140,32 @@ class CLITests(unittest.TestCase):
         passing.write_text('<testsuite><testcase name="a"/></testsuite>', encoding="utf-8")
         self.assertEqual(self.invoke("--fail-on-not-run", "--head", str(passing))[0], 0)
 
+    def test_json_gate_reasons_are_ordered_and_independent_of_report_counts(self):
+        self.base.write_text(
+            '<testsuite><testcase name="known"><failure/></testcase>'
+            '<testcase name="skipped"><failure/></testcase><testcase name="missing"/></testsuite>',
+            encoding="utf-8",
+        )
+        self.head.write_text(
+            '<testsuite><testcase name="known"><failure/></testcase>'
+            '<testcase name="skipped"><skipped/></testcase>'
+            '<testcase name="new"><failure/></testcase></testsuite>',
+            encoding="utf-8",
+        )
+        flags = ("--fail-on-missing", "--fail-on-not-run", "--format", "json", "--summary-only")
+        for policy, expected in (
+            ("--fail-on-any", ["new_failure", "known_failure", "missing", "not_run"]),
+            ("--fail-on-new", ["new_failure", "missing", "not_run"]),
+            ("--exit-zero", []),
+        ):
+            with self.subTest(policy=policy):
+                code, output, error = self.invoke(policy, *flags)
+                report = json.loads(output)
+                self.assertEqual((code, error), (int(bool(expected)), ""))
+                self.assertEqual(report["gate_reasons"], expected)
+                self.assertEqual(report["counts"]["missing"], 1)
+                self.assertEqual(report["counts"]["not_run"], 1)
+
     def test_missing_flag_exits_one_without_failures(self):
         self.head.write_text('<testsuite><testcase name="new"/></testsuite>', encoding="utf-8")
         self.assertEqual(self.invoke()[0], 0)

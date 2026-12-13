@@ -85,8 +85,10 @@ def render(
     color: bool = False,
     gate_disabled: bool = False,
     max_bytes: int | None = None,
+    gate_reasons: tuple[str, ...] | None = None,
+    category_counts: Counter[str] | None = None,
 ) -> str:
-    counts = Counter(row.category for row in changes)
+    counts = Counter(row.category for row in changes) if category_counts is None else category_counts
     summary = {name: counts[name] for name in CATEGORIES}
     mixed = [row for row in changes if row.head and row.head.mixed]
     summary["mixed_head"] = len(mixed)
@@ -95,6 +97,7 @@ def render(
             {
                 "schema_version": 1,
                 "gate_failed": blocked,
+                **({} if gate_reasons is None else {"gate_reasons": list(gate_reasons)}),
                 "counts": summary,
                 **({} if summary_only else {"cases": [row.to_dict() for row in changes]}),
             },

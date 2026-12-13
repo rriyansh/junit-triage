@@ -67,12 +67,24 @@ def compare_reports(base: Report, head: Report) -> list[Change]:
     return changes
 
 
+def gate_categories(
+    policy: str, fail_on_missing: bool, fail_on_not_run: bool,
+) -> tuple[str, ...]:
+    """Return the ordered categories selected by this CLI/Action gate."""
+    if policy == "zero":
+        return ()
+    selected = ["new_failure"]
+    if policy == "any":
+        selected.append("known_failure")
+    if fail_on_missing:
+        selected.append("missing")
+    if fail_on_not_run:
+        selected.append("not_run")
+    return tuple(selected)
+
+
 def gate_failed(
     changes: list[Change], fail_on_missing: bool, *, fail_on_not_run: bool = False,
 ) -> bool:
-    return any(
-        row.category == "new_failure"
-        or (fail_on_missing and row.category == "missing")
-        or (fail_on_not_run and row.category == "not_run")
-        for row in changes
-    )
+    selected = gate_categories("new", fail_on_missing, fail_on_not_run)
+    return any(row.category in selected for row in changes)

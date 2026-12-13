@@ -118,7 +118,7 @@ junit-triage \
   --fail-on-missing --format json --output triage.json
 ```
 
-JSON keeps `schema_version: 1` and adds normalized fingerprint IDs and their comparability status, without raw diagnostics. `--summary-only` omits the `cases` array. A completed comparison still writes the report when it exits `1`. Preserve the output on job failure if your CI consumes it. A test identity is `classname` plus the original `name`, including any parameterized suffix, or the named suite path plus `name` when there is no class. Compare each platform separately when it emits the same test identities.
+JSON keeps `schema_version: 1` and adds normalized fingerprint IDs and their comparability status, without raw diagnostics. The CLI's `gate_reasons` array contains only the categories that blocked the run (or is empty when the gate passed or was disabled). `--summary-only` omits the `cases` array. A completed comparison still writes the report when it exits `1`. Preserve the output on job failure if your CI consumes it. A test identity is `classname` plus the original `name`, including any parameterized suffix, or the named suite path plus `name` when there is no class. Compare each platform separately when it emits the same test identities.
 
 ## Why use a CI test failure triage CLI?
 
@@ -175,7 +175,7 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 
 The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Inputs are paths, not shell commands or glob patterns.
 
-The v2 Action exposes `new-failures`, `known-failures`, and `gate-failed` (for example `${{ steps.triage.outputs['new-failures'] }}`) in later workflow steps. Outputs are only counts and a Boolean string; report names and diagnostics are never written there. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
+The Action exposes `new-failures`, `known-failures`, `missing-tests`, `not-run-tests`, `gate-failed`, and `gate-reasons` in later workflow steps (for example `${{ steps.triage.outputs['missing-tests'] }}`). `gate-reasons` is an empty string unless a policy blocked; otherwise it lists the applicable category IDs in this order: `new_failure`, `known_failure`, `missing`, `not_run`. Report names and diagnostics are never written to step outputs. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
 
 ### Upgrade from v0.2.0
 

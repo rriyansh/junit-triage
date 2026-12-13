@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expose blocking category IDs in CLI JSON and Action output, with separate Action counts for missing and previously failing, now-skipped tests.
+
 - Add an opt-in CLI and Action gate for previously failing tests that were only skipped in the head reports.
 
 - Ignore Node.js stack line and column shifts in absolute checkout paths with spaces.

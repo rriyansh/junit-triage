@@ -39,6 +39,15 @@ outputs:
   gate-failed:
     description: Whether the selected policy blocked the run (true or false).
     value: ${{ steps.compare.outputs['gate-failed'] }}
+  missing-tests:
+    description: Baseline tests absent from the head reports (decimal).
+    value: ${{ steps.compare.outputs['missing-tests'] }}
+  not-run-tests:
+    description: Previously failing tests that were only skipped (decimal).
+    value: ${{ steps.compare.outputs['not-run-tests'] }}
+  gate-reasons:
+    description: Comma-separated blocking categories, empty if no gate blocked.
+    value: ${{ steps.compare.outputs['gate-reasons'] }}
 runs:
   using: composite
   steps:
