@@ -78,6 +78,31 @@ class SignatureTests(unittest.TestCase):
             self.detail("", a.replace(":12:4", ":198:2")).fingerprint,
         )
 
+    def test_node_trace_line_and_column_in_paths_with_spaces(self):
+        frames = (
+            "    at check (/tmp/JUnit quality suite/case.cjs:2:26)",
+            r"    at check (C:\Program Files (x86)\Quality Suite\case.js:2:26)",
+            "    at /tmp/JUnit quality suite/case.ts:2:26",
+            r"    at C:\Quality (new)\case.mjs:2:26",
+        )
+        for frame in frames:
+            with self.subTest(frame=frame):
+                baseline = self.detail("", frame).fingerprint
+                self.assertEqual(
+                    baseline,
+                    self.detail("", frame.replace(":2:26", ":3:28")).fingerprint,
+                )
+                self.assertNotEqual(
+                    baseline, self.detail("", frame.replace("case.", "other.")).fingerprint
+                )
+
+    def test_file_locations_in_assertion_text_stay_meaningful(self):
+        message = "Expected /tmp/Quality Suite/case.js:2:26"
+        self.assertNotEqual(
+            self.detail(message).fingerprint,
+            self.detail(message.replace(":2:26", ":3:28")).fingerprint,
+        )
+
     def test_windows_frame_drive(self):
         a = r"Error" + "\n" + r"    at handler (C:\code\test.ts:12:4)"
         self.assertEqual(

@@ -30,11 +30,35 @@ _RUNTIME_FRAME = re.compile(
     r":\d+(?::\d+)?(?=[:)\s]|$)"
 )
 
+_NODE_ABSOLUTE_FRAME = re.compile(
+    r"(?P<path>(?:/|[A-Za-z]:[/\\]|\\\\)[^\n]+\.(?:[cm]?js|jsx|[cm]?ts|tsx))"
+    r":[0-9]+:[0-9]+"
+)
+
+
+def _spaced_node_location(line: str) -> str:
+    """Normalize V8 frames with literal spaces in absolute file names."""
+    if not line.startswith("at "):
+        return line
+    location = line[3:]
+    prefix = "at "
+    suffix = ""
+    frame = _NODE_ABSOLUTE_FRAME.fullmatch(location)
+    if frame is None:
+        function, marker, wrapped = location.partition(" (")
+        if not marker or not wrapped.endswith(")"):
+            return line
+        frame = _NODE_ABSOLUTE_FRAME.fullmatch(wrapped[:-1])
+        prefix, suffix = f"at {function} (", ")"
+    if frame is not None and " " in frame["path"]:
+        return f"{prefix}{frame['path']}:<line>{suffix}"
+    return line
+
 
 def _source_location(line: str) -> str:
     stripped = line.lstrip()
     return line[: len(line) - len(stripped)] + _RUNTIME_FRAME.sub(
-        r"\g<lead>\g<frame>:<line>", stripped
+        r"\g<lead>\g<frame>:<line>", _spaced_node_location(stripped)
     )
 
 
