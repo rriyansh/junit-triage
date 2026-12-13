@@ -168,3 +168,22 @@ jobs:
           test "$NEW" = 1
           test "$KNOWN" = 1
           test "$GATE" = true
+
+      - name: Compare ten normalized signature fixtures
+        id: signature_fixture
+        uses: ./
+        with:
+          base: examples/signatures-base.xml
+          head: examples/signatures-head.xml
+          gate: 'off'
+          post-summary: 'true'
+      - name: Verify normalized signature fixture outputs
+        shell: bash
+        env:
+          NEW: ${{ steps.signature_fixture.outputs['new-failures'] }}
+          KNOWN: ${{ steps.signature_fixture.outputs['known-failures'] }}
+          GATE: ${{ steps.signature_fixture.outputs['gate-failed'] }}
+        run: |
+          test "$NEW" = 3
+          test "$KNOWN" = 4
+          test "$GATE" = false

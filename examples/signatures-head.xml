@@ -1,9 +1,15 @@
-<testsuite name="service">
-  <testcase classname="service.auth" name="test_expiry[session]">
-    <failure type="AssertionError" message="2026-12-02T00:00:00Z object at 0x5678 returned an expired session">  File "auth_test.py", line 54, in test_expiry
-AssertionError: expected a valid session</failure>
-  </testcase>
-  <testcase classname="service.auth" name="test_quota[basic]">
-    <failure type="AssertionError" message="expected 100, got 98"/>
-  </testcase>
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Signature examples" tests="10">
+  <testcase classname="Example" name="timestamp"><failure message="Finished 2026-02-02T13:20:44+02:00"/></testcase>
+  <testcase classname="Example" name="address"><error message="&lt;Service object at 0x7f999999&gt;"/></testcase>
+  <testcase classname="Example" name="python_trace"><failure type="E">File "tests/a.py", line 59, in test_api</failure></testcase>
+  <testcase classname="Example" name="node_trace"><error type="Error">Error: bad
+    at handler (/work/test.ts:198:2)</error></testcase>
+  <testcase classname="Example" name="invoice[code=404]"><failure message="expected 500 got 404"/></testcase>
+  <testcase classname="Example" name="source_change"><error type="Error">Error: bad
+    at handler (/work/other.ts:99:4)</error></testcase>
+  <testcase classname="Example" name="fresh_failure"><failure/></testcase>
+  <testcase classname="Example" name="fixed"></testcase>
+  <testcase classname="Example" name="skipped"><skipped/></testcase>
+  <testcase classname="Example" name="stable"></testcase>
 </testsuite>

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a ten-case JUnit XML example that verifies normalized failures, real regressions, and gate behavior in the CLI and composite action.
+
 ## 2.1.0
 
 - Add the optional `summary-only` composite Action input. It omits test identities from both the log and the job summary while keeping gate behavior and step outputs unchanged.
