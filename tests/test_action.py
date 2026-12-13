@@ -64,6 +64,14 @@ class ActionArgumentsTests(unittest.TestCase):
                 "JUNIT_TRIAGE_FAIL_ON_MISSING": "not a boolean",
             })
 
+    def test_action_validates_and_forwards_not_run_switch(self) -> None:
+        env = {"JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml"}
+        self.assertIn("--fail-on-not-run", action_arguments({
+            **env, "JUNIT_TRIAGE_FAIL_ON_NOT_RUN": "true",
+        }))
+        with self.assertRaisesRegex(InputError, "^'fail-on-not-run' must be true or false$"):
+            action_arguments({**env, "JUNIT_TRIAGE_FAIL_ON_NOT_RUN": "invalid"})
+
     def test_multiline_report_inputs_preserve_order(self) -> None:
         self.assertEqual(
             action_arguments({"JUNIT_TRIAGE_BASE": "a.xml\r\n\r\nb.xml", "JUNIT_TRIAGE_HEAD": "c.xml\nd.xml"})[:4],
@@ -99,10 +107,18 @@ class ActionArgumentsTests(unittest.TestCase):
 
 
 class ActionRunnerTests(unittest.TestCase):
+    def test_previously_failing_case_now_skipped_can_block_action(self) -> None:
+        result, summary, outputs = self.run_action(
+            known_failure=True, skip_head=True, fail_on_not_run=True,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Previously failing now skipped: 1", summary or "")
+        self.assertIn("gate-failed=true", outputs or "")
+
     def run_action(self, *, identical: bool = False, gate: bool = True, summary: bool = True,
                    missing: bool = False, output_alias: str | None = None,
                    explicit_gate: str = "", known_failure: bool = False,
-                   summary_only: bool = False
+                   summary_only: bool = False, skip_head: bool = False, fail_on_not_run: bool = False
                    ) -> tuple[subprocess.CompletedProcess[str], str | None, str | None]:
         runner = Path(__file__).resolve().parents[1] / "scripts" / "action_runner.py"
         with TemporaryDirectory() as tmp:
@@ -114,6 +130,8 @@ class ActionRunnerTests(unittest.TestCase):
             )
             if not missing:
                 failure = "" if identical else '<failure message="failed">trace</failure>'
+                if skip_head:
+                    failure = "<skipped/>"
                 (workdir / "head file.xml").write_text(
                     f'<testsuite name="CI"><testcase classname="X" name="test_x">{failure}</testcase></testsuite>',
                     encoding="utf-8",
@@ -133,6 +151,7 @@ class ActionRunnerTests(unittest.TestCase):
                     "JUNIT_TRIAGE_GATE": explicit_gate,
                     "JUNIT_TRIAGE_SUMMARY_ONLY": str(summary_only).lower(),
                     "JUNIT_TRIAGE_FAIL_ON_MISSING": "false",
+                    "JUNIT_TRIAGE_FAIL_ON_NOT_RUN": str(fail_on_not_run).lower(),
                     "GITHUB_STEP_SUMMARY": str(summary_path),
                     "GITHUB_OUTPUT": str(output_path),
                 },

@@ -119,6 +119,27 @@ class CLITests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("- a (failure → pass)", text)
 
+    def test_not_run_gate_blocks_previous_failures_only_skipped(self):
+        self.base.write_text(
+            '<testsuite><testcase name="a"><failure/></testcase><testcase name="b"/></testsuite>',
+            encoding="utf-8",
+        )
+        self.head.write_text(
+            '<testsuite><testcase name="a"><skipped/></testcase>'
+            '<testcase name="b"><skipped/></testcase></testsuite>',
+            encoding="utf-8",
+        )
+        self.assertEqual(self.invoke("--fail-on-missing")[0], 0)
+        for policy in ("--fail-on-new", "--fail-on-any"):
+            with self.subTest(policy=policy):
+                status, output, error = self.invoke(policy, "--fail-on-not-run", "--format", "json")
+                self.assertEqual((status, error), (1, ""))
+                self.assertEqual(json.loads(output)["counts"]["not_run"], 1)
+        self.assertEqual(self.invoke("--exit-zero", "--fail-on-not-run")[0], 0)
+        passing = self.head.with_name("pass-shard.xml")
+        passing.write_text('<testsuite><testcase name="a"/></testsuite>', encoding="utf-8")
+        self.assertEqual(self.invoke("--fail-on-not-run", "--head", str(passing))[0], 0)
+
     def test_missing_flag_exits_one_without_failures(self):
         self.head.write_text('<testsuite><testcase name="new"/></testsuite>', encoding="utf-8")
         self.assertEqual(self.invoke()[0], 0)

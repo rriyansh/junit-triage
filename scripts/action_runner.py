@@ -35,6 +35,9 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
     fail_on_missing = boolean_input(
         environ.get("JUNIT_TRIAGE_FAIL_ON_MISSING", "false"), "fail-on-missing"
     )
+    fail_on_not_run = boolean_input(
+        environ.get("JUNIT_TRIAGE_FAIL_ON_NOT_RUN", "false"), "fail-on-not-run"
+    )
     post_summary = boolean_input(environ.get("JUNIT_TRIAGE_POST_SUMMARY", "true"), "post-summary")
     summary_only = boolean_input(environ.get("JUNIT_TRIAGE_SUMMARY_ONLY", "false"), "summary-only")
     # Using --key=value also handles a path starting with '-'.
@@ -44,6 +47,8 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
     ))
     if fail_on_missing:
         args.append("--fail-on-missing")
+    if fail_on_not_run:
+        args.append("--fail-on-not-run")
     if post_summary:
         args.append("--step-summary")
     if summary_only:

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an opt-in CLI and Action gate for previously failing tests that were only skipped in the head reports.
+
 - Ignore Node.js stack line and column shifts in absolute checkout paths with spaces.
 - Add a ten-case JUnit XML example that verifies normalized failures, real regressions, and gate behavior in the CLI and composite action.
 - Treat passing and skipped shards as an observed pass when no failures occurred, preserving both attempt counts.

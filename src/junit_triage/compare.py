@@ -67,8 +67,12 @@ def compare_reports(base: Report, head: Report) -> list[Change]:
     return changes
 
 
-def gate_failed(changes: list[Change], fail_on_missing: bool) -> bool:
+def gate_failed(
+    changes: list[Change], fail_on_missing: bool, *, fail_on_not_run: bool = False,
+) -> bool:
     return any(
-        row.category == "new_failure" or (fail_on_missing and row.category == "missing")
+        row.category == "new_failure"
+        or (fail_on_missing and row.category == "missing")
+        or (fail_on_not_run and row.category == "not_run")
         for row in changes
     )

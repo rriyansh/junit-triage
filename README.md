@@ -168,6 +168,7 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 | `head` | Yes | None | Current local path, or one literal path per line for shards |
 | `gate` | No | Unset | Choose `new` for new failures, `any` for any current failure, or `off` for report-only. An explicit policy overrides `fail-on-new`. |
 | `fail-on-new` | No | `true` | Legacy switch used only when `gate` is unset. `false` does not suppress invalid inputs. |
+| `fail-on-not-run` | No | `false` | Additionally fail when a previously failing case has only skipped observations in the head reports, unless the result gate is off. |
 | `fail-on-missing` | No | `false` | Additionally fail if a baseline test is missing, unless the result gate is off. |
 | `post-summary` | No | `true` | Append trace-free Markdown to the job summary; does not post a PR comment. |
 | `summary-only` | No | `false` | Show counts without test identities in the log and summary. Gate and outputs are unchanged. |
@@ -261,6 +262,7 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 | `--fail-on-new` | Default: gate on new failures. |
 | `--fail-on-any` | Gate on any current failure, including known failures. |
 | `--exit-zero` | Suppress result gates, including missing cases. Input and output errors still exit `2`. |
+| `--fail-on-not-run` | Also gate when a previously failing case has only skipped observations in the head reports, unless `--exit-zero` is used. A recorded pass on any shard is still a pass. |
 | `--fail-on-missing` | Also gate when a baseline case is absent from the current reports, unless `--exit-zero` is used. |
 | `--format text\|markdown\|json\|pr-comment\|html` | Select output. Default: `text`. PR-comment mode is the only format that includes stack trace text. |
 | `--summary-only` | Include counts and result status without per-test rows, including in JSON. |

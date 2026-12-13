@@ -37,12 +37,12 @@ def _write_file(path: Path, data: str, inputs: list[Path]) -> None:
             tmp.unlink(missing_ok=True)
 
 
-def _gate(changes: list[Change], policy: str, fail_on_missing: bool) -> bool:
+def _gate(changes: list[Change], policy: str, fail_on_missing: bool, fail_on_not_run: bool) -> bool:
     if policy == "zero":
         return False
     if policy == "any" and any(row.head and row.head.worst.failing for row in changes):
         return True
-    return gate_failed(changes, fail_on_missing)
+    return gate_failed(changes, fail_on_missing, fail_on_not_run=fail_on_not_run)
 
 
 def _github_path(name: str, inputs: list[Path], conflicts: list[Path]) -> Path:
@@ -94,6 +94,8 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
     parser.add_argument("--format", choices=("text", "markdown", "json", "pr-comment", "html"), default="text")
     parser.add_argument("--output", type=Path, help="write the result atomically to this file")
     parser.add_argument("--fail-on-missing", action="store_true", help="also fail if a baseline case is missing")
+    parser.add_argument("--fail-on-not-run", action="store_true",
+                        help="also fail if a previously failing case was only skipped")
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--fail-on-new", dest="gate", action="store_const", const="new", default="new",
                         help="gate on new failures (default)")
@@ -115,7 +117,7 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
         baseline = read_report(options.base)
         current = read_report(options.head)
         changes = compare_reports(baseline, current)
-        blocked = _gate(changes, options.gate, options.fail_on_missing)
+        blocked = _gate(changes, options.gate, options.fail_on_missing, options.fail_on_not_run)
         inputs = options.base + options.head
         conflicts = [options.output] if options.output is not None else []
         summary_path = _github_path("GITHUB_STEP_SUMMARY", inputs, conflicts) if options.step_summary else None
