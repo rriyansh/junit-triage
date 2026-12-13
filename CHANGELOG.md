@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Treat passing and skipped shards as an observed pass when no failures occurred, preserving both attempt counts.
+
 - Add a ten-case JUnit XML example that verifies normalized failures, real regressions, and gate behavior in the CLI and composite action.
 
 ## 2.1.0

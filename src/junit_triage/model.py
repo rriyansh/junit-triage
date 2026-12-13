@@ -74,7 +74,10 @@ class Observations:
 
     @property
     def worst(self) -> Status:
-        return max(self.outcomes)
+        # A skip did not execute the test; it cannot override a recorded pass.
+        # Real failures still take precedence over any other observation.
+        worst = max(self.outcomes)
+        return Status.PASS if worst == Status.SKIP and Status.PASS in self.outcomes else worst
 
     @property
     def mixed(self) -> bool:
