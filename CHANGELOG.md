@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accept top-level Node.js JUnit test cases alongside nested suites.
+
 - Treat disabled GoogleTest XML cases as skipped rather than falsely resolving baseline failures.
 
 - Explain which categories blocked the gate in human-readable reports and GitHub job summaries.

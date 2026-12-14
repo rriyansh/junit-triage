@@ -112,8 +112,11 @@ class _Reader:
                 if name in attributes
             )
         if tag == "testcase":
-            if parent != "testsuite" or self.case_key is not None:
-                raise InputError("<testcase> must be directly inside a <testsuite>")
+            # Node's built-in JUnit reporter emits top-level tests directly
+            # under the root <testsuites>, alongside optional named suites.
+            flat_root_case = parent == "testsuites" and len(self.stack) == 1
+            if (parent != "testsuite" and not flat_root_case) or self.case_key is not None:
+                raise InputError("<testcase> must be inside a <testsuite> or the root <testsuites>")
             name = attributes.get("name", "")
             classname = attributes.get("classname", "")
             if not name.strip():

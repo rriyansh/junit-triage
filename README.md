@@ -125,6 +125,8 @@ For [Maven Surefire/Failsafe retries](https://maven.apache.org/surefire/maven-su
 
 [GoogleTest](https://github.com/google/googletest/blob/main/docs/advanced.md#generating-an-xml-report) cases with `status="notrun"` count as skipped even without a `<skipped/>` element. If a previously failing case is now disabled, the report lists it as not run, not resolved; `--fail-on-not-run` can block CI on that result.
 
+Reports from the [Node.js JUnit reporter](https://nodejs.org/api/test.html#test-reporters) can mix top-level tests and named suites. Generate the XML with `node --test --test-reporter=junit --test-reporter-destination=report.xml`, then pass the baseline and candidate reports to the comparison above.
+
 ## Why use a CI test failure triage CLI?
 
 | | JUnit Triage | Manual CI log digging | Hosted test dashboards |

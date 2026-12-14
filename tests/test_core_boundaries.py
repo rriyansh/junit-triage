@@ -123,7 +123,7 @@ class CoreBoundariesTests(unittest.TestCase):
 
     def test_malformed_junit_structures_fail_closed(self):
         samples = [
-            '<testsuites><testcase name="x"/></testsuites>',
+            '<testsuites><testcase name="x"><testcase name="z"/></testcase></testsuites>',
             '<testsuite><testcase name="x"><testcase name="y"/></testcase></testsuite>',
             '<testsuite><x><testsuite><testcase name="x"/></testsuite></x></testsuite>',
             '<testsuite><testcase name="x"/></testsuites>',

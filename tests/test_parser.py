@@ -28,6 +28,20 @@ class ParserTests(unittest.TestCase):
             with self.subTest(xml=xml):
                 self.assertEqual(read_report([self.write(xml)])[CaseKey("suite", (), "a")].worst, Status.PASS)
 
+    def test_node_reporter_root_cases_can_coexist_with_named_suites(self):
+        report = self.write("""<?xml version="1.0" encoding="utf-8"?>
+        <testsuites>
+          <testcase name="plain" classname="test" time="0.001" file="/example/check.test.mjs">
+            <failure type="testCodeFailure" message="broken">Error: broken</failure>
+          </testcase>
+          <testsuite name="suite">
+            <testcase name="nested" classname="suite" time="0.001"/>
+          </testsuite>
+        </testsuites>""")
+        rows = read_report([report])
+        self.assertEqual(rows[CaseKey("class", ("test",), "plain")].worst, Status.FAILURE)
+        self.assertEqual(rows[CaseKey("class", ("suite",), "nested")].worst, Status.PASS)
+
     def test_namespaced_nested_suites(self):
         path = self.write('<j:testsuites xmlns:j="urn:junit"><j:testsuite name="a"><j:testsuite name="b"><j:testcase name="works"><j:error/></j:testcase></j:testsuite></j:testsuite></j:testsuites>')
         self.assertEqual(read_report([path])[CaseKey("suite", ("a", "b"), "works")].worst, Status.ERROR)
@@ -95,7 +109,8 @@ class ParserTests(unittest.TestCase):
         for xml in (
             '<testsuite><testcase name="a"/>', '<html><testcase name="a"/></html>',
             '<testsuite><testcase name=" "/></testsuite>', '<testsuite/>',
-            '<testsuites><testcase name="a"/></testsuites>', '',
+            '<testsuites><properties><testcase name="a"/></properties></testsuites>',
+            '<testsuite><testsuites><testcase name="a"/></testsuites></testsuite>', '',
         ):
             with self.subTest(xml=xml), self.assertRaises(InputError):
                 read_report([self.write(xml)])
