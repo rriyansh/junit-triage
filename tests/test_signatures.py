@@ -221,6 +221,11 @@ class SignatureTests(unittest.TestCase):
     def test_signature_is_full_sha256_hex(self):
         self.assertRegex(self.detail("a").fingerprint, r"^[a-f0-9]{64}$")
 
+    def test_blank_diagnostics_ignore_whitespace(self):
+        blank = self.detail("").fingerprint
+        self.assertEqual(blank, self.detail(" \t", "\r\n ").fingerprint)
+        self.assertNotEqual(blank, self.detail("", "Error: timeout").fingerprint)
+
 
 class SignatureComparisonTests(unittest.TestCase):
     def setUp(self):
