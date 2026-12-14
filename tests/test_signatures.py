@@ -137,6 +137,23 @@ class SignatureTests(unittest.TestCase):
                     baseline, self.detail("", frame.replace("case.", "other.")).fingerprint
                 )
 
+    def test_node_esm_file_url_frame_coordinates_are_not_failure_identity(self):
+        trace = (
+            "Error: bad\n"
+            "    at TestContext.<anonymous> (file:///workspace/my%20project/check.test.mjs:12:4)\n"
+            "    at file:///C:/project/helper.mjs:7:8"
+        )
+        baseline = self.detail("", trace)
+        shifted = trace.replace(":12:4", ":55:22").replace(":7:8", ":9:12")
+        self.assertEqual(baseline.fingerprint, self.detail("", shifted).fingerprint)
+        self.assertEqual(baseline.trace, trace)
+        for change in (
+            trace.replace("helper.mjs", "different.mjs"),
+            trace.replace("TestContext", "OtherContext"),
+            trace.replace("Error: bad", "Error: worse"),
+        ):
+            self.assertNotEqual(baseline.fingerprint, self.detail("", change).fingerprint)
+
     def test_file_locations_in_assertion_text_stay_meaningful(self):
         message = "Expected /tmp/Quality Suite/case.js:2:26"
         self.assertNotEqual(

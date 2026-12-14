@@ -31,7 +31,7 @@ _RUNTIME_FRAME = re.compile(
 )
 
 _NODE_ABSOLUTE_FRAME = re.compile(
-    r"(?P<path>(?:/|[A-Za-z]:[/\\]|\\\\)[^\n]+\.(?:[cm]?js|jsx|[cm]?ts|tsx))"
+    r"(?P<path>(?:file:///|/|[A-Za-z]:[/\\]|\\\\)[^\n]+\.(?:[cm]?js|jsx|[cm]?ts|tsx))"
     r":[0-9]+:[0-9]+"
 )
 
@@ -64,8 +64,8 @@ def _go_traceback_line(line: str) -> str:
     return _source_location(line)
 
 
-def _spaced_node_location(line: str) -> str:
-    """Normalize V8 frames with literal spaces in absolute file names."""
+def _absolute_node_location(line: str) -> str:
+    """Normalize V8 local file URLs and absolute paths with literal spaces."""
     if not line.startswith("at "):
         return line
     location = line[3:]
@@ -78,7 +78,7 @@ def _spaced_node_location(line: str) -> str:
             return line
         frame = _NODE_ABSOLUTE_FRAME.fullmatch(wrapped[:-1])
         prefix, suffix = f"at {function} (", ")"
-    if frame is not None and " " in frame["path"]:
+    if frame is not None and (frame["path"].startswith("file:///") or " " in frame["path"]):
         return f"{prefix}{frame['path']}:<line>{suffix}"
     return line
 
@@ -86,7 +86,7 @@ def _spaced_node_location(line: str) -> str:
 def _source_location(line: str) -> str:
     stripped = line.lstrip()
     return line[: len(line) - len(stripped)] + _RUNTIME_FRAME.sub(
-        r"\g<lead>\g<frame>:<line>", _spaced_node_location(stripped)
+        r"\g<lead>\g<frame>:<line>", _absolute_node_location(stripped)
     )
 
 
