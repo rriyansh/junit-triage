@@ -106,9 +106,11 @@ def render(
         ) + "\n"
 
     gate = "disabled" if gate_disabled else ("failed" if blocked else "passed")
+    blocking_results = "; ".join(f"{TITLES[name]} ({counts[name]})" for name in gate_reasons or ())
     if output_format == "html":
         return render_offline(
-            changes, summary, TITLES, gate=gate, summary_only=summary_only, visible=visible
+            changes, summary, TITLES, gate=gate, blocking_results=blocking_results,
+            summary_only=summary_only, visible=visible,
         )
 
     comment = output_format == "pr-comment"
@@ -124,6 +126,10 @@ def render(
         f"Resolved: {summary['resolved_failure']} | Missing: {summary['missing']} | "
         f"Added: {summary['added']} | Previously failing now skipped: {summary['not_run']}",
     ]
+    if blocking_results:
+        if md:
+            text.append("")
+        text.append(f"Blocking results: {blocking_results}")
     if summary_only:
         text.append(f"Mixed current outcomes: {len(mixed)}")
         return "\n".join(text) + "\n"

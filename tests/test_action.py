@@ -136,6 +136,8 @@ class ActionRunnerTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Previously failing now skipped: 1", summary or "")
+        self.assertIn("Blocking results: Previous failures now skipped (1)", summary or "")
+        self.assertNotIn("Failure trace", summary or "")
         self.assertIn("gate-failed=true", outputs or "")
         self.assertIn("not-run-tests=1", outputs or "")
         self.assertIn("gate-reasons=not_run", outputs or "")

@@ -82,6 +82,7 @@ The checked-in fixtures intentionally exit **1**: there is one new failure, one 
 JUnit Triage
 CI gate: failed
 New failures: 1 | Known: 1 | Resolved: 1 | Missing: 1 | Added: 1 | Previously failing now skipped: 0
+Blocking results: New failures (1)
 
 New failures (1)
 - demo.checkout / rejects_expired_coupon (pass → failure)
@@ -287,6 +288,8 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 The three gate switches are mutually exclusive, as are the two color switches.
 
 ## Reading a CI result
+
+When a gate fails, the report and GitHub job summary list the blocking categories and counts in `Blocking results`. Categories that did not block this run still appear in the overall counts.
 
 | You see | What to do next |
 | --- | --- |

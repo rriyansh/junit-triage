@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explain which categories blocked the gate in human-readable reports and GitHub job summaries.
+
 - Ignore volatile goroutine IDs and frame addresses in Go panic traces so the same failure does not block CI again.
 
 - Save an optional JSON or offline HTML report directly from the composite Action without re-running the comparison.

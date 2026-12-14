@@ -7,6 +7,8 @@ This is the output of `junit-triage --base examples/baseline.xml --head examples
 CI gate: failed
 New failures: 1 | Known: 1 | Resolved: 1 | Missing: 1 | Added: 1 | Previously failing now skipped: 0
 
+Blocking results: New failures (1)
+
 ### New failures (1)
 - demo.checkout / rejects\_expired\_coupon (pass → failure)
 

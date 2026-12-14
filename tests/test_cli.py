@@ -166,6 +166,30 @@ class CLITests(unittest.TestCase):
                 self.assertEqual(report["counts"]["missing"], 1)
                 self.assertEqual(report["counts"]["not_run"], 1)
 
+    def test_human_reports_explain_which_categories_blocked(self):
+        self.base.write_text(
+            '<testsuite><testcase name="known"><failure/></testcase>'
+            '<testcase name="skipped"><failure/></testcase><testcase name="missing"/></testsuite>',
+            encoding="utf-8",
+        )
+        self.head.write_text(
+            '<testsuite><testcase name="known"><failure/></testcase>'
+            '<testcase name="skipped"><skipped/></testcase>'
+            '<testcase name="new"><failure message="private diagnostic"/></testcase></testsuite>',
+            encoding="utf-8",
+        )
+        reasons = "Blocking results: New failures (1); Missing cases (1); Previous failures now skipped (1)"
+        for format_name in ("text", "markdown", "pr-comment", "html"):
+            with self.subTest(format_name=format_name):
+                flags = (
+                    "--format", format_name, "--summary-only", "--fail-on-missing", "--fail-on-not-run",
+                )
+                code, output, error = self.invoke(*flags)
+                self.assertEqual((code, error), (1, ""))
+                self.assertIn(reasons, output)
+                self.assertNotIn("private diagnostic", output)
+                self.assertNotIn("Blocking results:", self.invoke("--exit-zero", *flags)[1])
+
     def test_missing_flag_exits_one_without_failures(self):
         self.head.write_text('<testsuite><testcase name="new"/></testsuite>', encoding="utf-8")
         self.assertEqual(self.invoke()[0], 0)

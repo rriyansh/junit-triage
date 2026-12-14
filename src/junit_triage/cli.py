@@ -131,7 +131,7 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
         if summary_path is not None:
             summary = render(changes, "markdown", blocked, summary_only=options.summary_only,
                              gate_disabled=options.gate == "zero", max_bytes=60_000,
-                             category_counts=counts)
+                             gate_reasons=gate_reasons, category_counts=counts)
             _append_github(summary_path, summary, inputs, "GITHUB_STEP_SUMMARY")
         if outputs_path is not None:
             outputs = (

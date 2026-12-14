@@ -33,6 +33,7 @@ def render_offline(
     titles: Mapping[str, str],
     *,
     gate: str,
+    blocking_results: str,
     summary_only: bool,
     visible: Callable[[str], str],
 ) -> str:
@@ -47,6 +48,7 @@ def render_offline(
         "passed": "Passed: the selected CI gate found no blocking result.",
         "disabled": "Disabled: this report did not enforce a CI gate.",
     }[gate]
+    blocked = f"<p>Blocking results: {html.escape(blocking_results)}</p>" if blocking_results else ""
     sections: list[str] = []
     if not summary_only:
         groups: dict[str, list[str]] = {key: [] for key in labels}
@@ -83,7 +85,7 @@ def render_offline(
         f"<title>JUnit Triage report</title><style>{_STYLE}</style></head><body><main>"
         '<p class="label">Baseline vs. current</p><h1>JUnit Triage</h1>'
         "<p>See what changed between two test runs.</p>"
-        f'<p class="gate gate-{gate}"><strong>CI gate:</strong> {status}</p>'
+        f'<p class="gate gate-{gate}"><strong>CI gate:</strong> {status}</p>{blocked}'
         f'<dl aria-label="Comparison counts">{cards}</dl>{body}'
         "<footer>Standalone report. No scripts, uploads, or external assets. "
         "Test names can contain internal details; review before sharing.</footer>"
