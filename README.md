@@ -1,6 +1,8 @@
 # JUnit Triage
 
-**Did this pull request break a test, or was it already failing?** Give JUnit Triage the baseline and current JUnit XML reports. It separates new regressions from known failures, fixes, and missing cases. Run it locally or use it as a CI gate without credentials, runtime dependencies, or report uploads.
+**A green CI run can still be missing tests.** JUnit Triage compares baseline and current JUnit XML to distinguish new regressions from known failures and fixes. Give it an independent list of expected tests and it can also fail a run when an expected identity is absent from every shard, even if all reported tests passed.
+
+Run it as a dependency-free Python CLI or GitHub Action. XML stays in your environment; no credentials or report uploads are required.
 
 Read the [JUnit Triage case study](https://iamreyansh.online/projects/junit-triage) for a worked regression example, or find more tools on [Reyansh Dixit’s GitHub profile](https://github.com/rriyansh).
 
@@ -117,11 +119,14 @@ to require specific test identities across the union of the current XML reports:
 
 ```bash
 # Create the manifest from a known-complete reference run, not the run under test.
-junit-triage --base complete.xml --head complete.xml --format json \
-  | jq '[.cases[].identity]' > expected-tests.json
+junit-triage manifest --report complete.xml --output expected-tests.json
 junit-triage --base baseline.xml --head shard-a.xml --head shard-b.xml \
   --expected-tests expected-tests.json
 ```
+
+Repeat `--report` to include reference shards. The command on current source writes a
+sorted, deduplicated manifest without failure messages or traces; it records
+identities, not whether the tests passed. Review the test names before sharing.
 
 The manifest is a nonempty JSON array of `{"source":"class","scope":["Checkout"],"name":"test_total"}`
 identities. Use the report's exact identities, including parameterized names. Cases

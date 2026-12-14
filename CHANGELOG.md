@@ -6,6 +6,8 @@
 
 - Skip case ordering for counts-only comparisons while keeping counts, outputs, and gate decisions unchanged.
 
+- Generate expected-test manifests directly from complete JUnit reference reports.
+
 - Detect missing expected test identities in otherwise valid sharded reports.
 
 - Ignore line and column shifts in Node.js ESM stack frames with local file URLs; keep raw diagnostic coordinates.

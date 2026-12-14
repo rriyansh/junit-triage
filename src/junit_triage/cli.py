@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .compare import compare_reports, gate_categories
-from .manifest import read_expected_tests
+from .manifest import format_expected_tests, read_expected_tests
 from .parser import MAX_FILES, InputError, read_report
 from .render import render, visible
 
@@ -98,9 +98,32 @@ def _append_github(path: Path, data: str, inputs: list[Path], name: str) -> None
         os.close(fd)
 
 
-def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
+def _manifest_main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="junit-triage", description="Compare JUnit XML reports and detect newly failing tests."
+        prog="junit-triage manifest",
+        description="Save expected test identities from a known-complete reference run.",
+    )
+    parser.add_argument("--report", type=Path, action="append", required=True,
+                        help="reference XML report; repeat for shards")
+    parser.add_argument("--output", type=Path, required=True,
+                        help="atomically write manifest JSON to this file")
+    options = parser.parse_args(argv)
+    try:
+        report = read_report(options.report)
+        _write_file(options.output, format_expected_tests(report, options.output), options.report)
+    except (InputError, OSError) as error:
+        print(f"junit-triage manifest: {visible(str(error))}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if not github_outputs and argv[:1] == ["manifest"]:
+        return _manifest_main(argv[1:])
+    parser = argparse.ArgumentParser(
+        prog="junit-triage", description="Compare JUnit XML reports and detect newly failing tests.",
+        epilog="To save expected test identities, run junit-triage manifest --help."
     )
     parser.add_argument("--base", type=Path, action="append", default=[], help="baseline XML; repeat for shards")
     parser.add_argument("--head", type=Path, action="append", default=[], help="current XML; repeat for shards")
