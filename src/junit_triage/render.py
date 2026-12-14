@@ -14,6 +14,7 @@ TITLES = {
     "new_failure": "New failures",
     "known_failure": "Known failures",
     "resolved_failure": "Resolved failures",
+    "expected_missing": "Expected cases missing",
     "missing": "Missing cases",
     "added": "New non-failing cases",
     "not_run": "Previous failures now skipped",
@@ -90,6 +91,8 @@ def render(
 ) -> str:
     counts = Counter(row.category for row in changes) if category_counts is None else category_counts
     summary = {name: counts[name] for name in CATEGORIES}
+    if counts["expected_missing"]:
+        summary["expected_missing"] = counts["expected_missing"]
     mixed = [row for row in changes if row.head and row.head.mixed]
     summary["mixed_head"] = len(mixed)
     if output_format == "json":
@@ -109,7 +112,8 @@ def render(
     blocking_results = "; ".join(f"{TITLES[name]} ({counts[name]})" for name in gate_reasons or ())
     if output_format == "html":
         return render_offline(
-            changes, summary, TITLES, gate=gate, blocking_results=blocking_results,
+            changes, summary, {key: title for key, title in TITLES.items() if key in summary},
+            gate=gate, blocking_results=blocking_results,
             summary_only=summary_only, visible=visible,
         )
 
@@ -126,6 +130,8 @@ def render(
         f"Resolved: {summary['resolved_failure']} | Missing: {summary['missing']} | "
         f"Added: {summary['added']} | Previously failing now skipped: {summary['not_run']}",
     ]
+    if "expected_missing" in summary:
+        text.append(f"Expected cases missing: {summary['expected_missing']}")
     if blocking_results:
         if md:
             text.append("")

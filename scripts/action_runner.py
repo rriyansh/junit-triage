@@ -44,11 +44,16 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
     if output_format not in ("text", "markdown", "json", "html"):
         raise InputError("'format' must be text, markdown, json, or html")
     output = environ.get("JUNIT_TRIAGE_OUTPUT", "")
+    expected = environ.get("JUNIT_TRIAGE_EXPECTED_TESTS", "")
     # Using --key=value also handles a path starting with '-'.
     args = [*(f"--base={path}" for path in base), *(f"--head={path}" for path in head)]
     args.append(gate_flags[selected_gate] if selected_gate else (
         "--fail-on-new" if fail_on_new else "--exit-zero"
     ))
+    if expected:
+        if not expected.strip():
+            raise InputError("'expected-tests' requires a nonblank file path")
+        args.append(f"--expected-tests={expected}")
     if fail_on_missing:
         args.append("--fail-on-missing")
     if fail_on_not_run:

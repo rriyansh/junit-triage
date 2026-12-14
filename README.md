@@ -108,6 +108,29 @@ These cases passed and failed across observed rows; this is not proof of flakine
 
 [See the same run in rendered GitHub Markdown](docs/markdown-preview.md).
 
+### Reject incomplete sharded runs
+
+A well-formed shard can still omit tests. Pass an independently collected manifest
+to require specific test identities across the union of the current XML reports:
+
+```bash
+# Create the manifest from a known-complete reference run, not the run under test.
+junit-triage --base complete.xml --head complete.xml --format json \
+  | jq '[.cases[].identity]' > expected-tests.json
+junit-triage --base baseline.xml --head shard-a.xml --head shard-b.xml \
+  --expected-tests expected-tests.json
+```
+
+The manifest is a nonempty JSON array of `{"source":"class","scope":["Checkout"],"name":"test_total"}`
+identities. Use the report's exact identities, including parameterized names. Cases
+absent from every head shard are reported as `expected_missing` and block the
+gate even if all reported tests pass. A skipped test has a reported verdict, so
+it counts as present. Additional tests are allowed; intentional deletions from
+the baseline are only gated when independently requested by `--fail-on-missing`.
+`--exit-zero` disables result gates but still rejects invalid manifests.
+In the GitHub Action on current main, pass `expected-tests: expected-tests.json`;
+the step exposes `expected-missing-tests` when a manifest is supplied.
+
 ### Compare sharded runs and save JSON
 
 Repeat the input flags once per report. Shell wildcards are not expanded by JUnit Triage.

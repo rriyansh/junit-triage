@@ -36,12 +36,14 @@ CATEGORIES = (
 )
 
 
-def compare_reports(base: Report, head: Report) -> list[Change]:
+def compare_reports(
+    base: Report, head: Report, *, expected: frozenset[CaseKey] = frozenset(),
+) -> list[Change]:
     changes: list[Change] = []
-    for key in sorted(base.keys() | head.keys()):
+    for key in sorted(base.keys() | head.keys() | expected):
         previous, current = base.get(key), head.get(key)
         if current is None:
-            category = "missing"
+            category = "expected_missing" if key in expected else "missing"
         elif current.worst.failing:
             # Missing or truncated details cannot prove that an existing failure changed.
             changed_signature = (

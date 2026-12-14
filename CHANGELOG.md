@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Detect missing expected test identities in otherwise valid sharded reports.
+
 - Ignore line and column shifts in Node.js ESM stack frames with local file URLs; keep raw diagnostic coordinates.
 
 - Accept top-level Node.js JUnit test cases alongside nested suites.

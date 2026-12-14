@@ -17,6 +17,9 @@ inputs:
     description: Optional result policy (new, any, or off). Overrides the legacy fail-on-new input when set.
     required: false
     default: ''
+  expected-tests:
+    description: Optional path to a JSON manifest of required test identities present in the head shards.
+    default: ''
   fail-on-missing:
     description: Also gate on missing baseline tests unless gate is off.
     default: 'false'
@@ -45,6 +48,9 @@ outputs:
   gate-failed:
     description: Whether the selected policy blocked the run (true or false).
     value: ${{ steps.compare.outputs['gate-failed'] }}
+  expected-missing-tests:
+    description: Expected cases absent from the head reports (decimal; empty without a manifest).
+    value: ${{ steps.compare.outputs['expected-missing-tests'] }}
   missing-tests:
     description: Baseline tests absent from the head reports (decimal).
     value: ${{ steps.compare.outputs['missing-tests'] }}
@@ -70,6 +76,7 @@ runs:
         JUNIT_TRIAGE_HEAD: ${{ inputs.head }}
         JUNIT_TRIAGE_FAIL_ON_NEW: ${{ inputs['fail-on-new'] }}
         JUNIT_TRIAGE_GATE: ${{ inputs.gate }}
+        JUNIT_TRIAGE_EXPECTED_TESTS: ${{ inputs['expected-tests'] }}
         JUNIT_TRIAGE_FAIL_ON_MISSING: ${{ inputs['fail-on-missing'] }}
         JUNIT_TRIAGE_FAIL_ON_NOT_RUN: ${{ inputs['fail-on-not-run'] }}
         JUNIT_TRIAGE_FORMAT: ${{ inputs.format }}

@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .compare import compare_reports, gate_categories
+from .manifest import read_expected_tests
 from .parser import InputError, read_report
 from .render import render, visible
 
@@ -86,6 +87,8 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
     parser.add_argument("--head", type=Path, action="append", required=True, help="current XML; repeat for shards")
     parser.add_argument("--format", choices=("text", "markdown", "json", "pr-comment", "html"), default="text")
     parser.add_argument("--output", type=Path, help="write the result atomically to this file")
+    parser.add_argument("--expected-tests", type=Path, metavar="MANIFEST",
+                        help="check expected JSON identities and gate on missing cases")
     parser.add_argument("--fail-on-missing", action="store_true", help="also fail if a baseline case is missing")
     parser.add_argument("--fail-on-not-run", action="store_true",
                         help="also fail if a previously failing case was only skipped")
@@ -109,12 +112,17 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
     try:
         baseline = read_report(options.base)
         current = read_report(options.head)
-        changes = compare_reports(baseline, current)
+        expected = read_expected_tests(options.expected_tests) if options.expected_tests is not None else frozenset()
+        changes = compare_reports(baseline, current, expected=expected)
         counts = Counter(row.category for row in changes)
         selected = gate_categories(options.gate, options.fail_on_missing, options.fail_on_not_run)
+        if expected and options.gate != "zero":
+            selected += ("expected_missing",)
         gate_reasons = tuple(category for category in selected if counts[category])
         blocked = bool(gate_reasons)
         inputs = options.base + options.head
+        if options.expected_tests is not None:
+            inputs.append(options.expected_tests)
         conflicts = [options.output] if options.output is not None else []
         summary_path = _github_path("GITHUB_STEP_SUMMARY", inputs, conflicts) if options.step_summary else None
         if summary_path is not None:
@@ -142,6 +150,8 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
                 f"not-run-tests={counts['not_run']}\n"
                 f"gate-reasons={','.join(gate_reasons)}\n"
             )
+            if options.expected_tests is not None:
+                outputs += f"expected-missing-tests={counts['expected_missing']}\n"
             _append_github(outputs_path, outputs, inputs, "GITHUB_OUTPUT")
         if not options.output:
             # Pipe the Unicode report consistently, including Windows redirected output.
