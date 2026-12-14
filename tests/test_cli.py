@@ -68,6 +68,30 @@ class CompareTests(unittest.TestCase):
 
 
 class CLITests(unittest.TestCase):
+    def test_googletest_suppressed_case_does_not_count_as_resolved(self):
+        cases = '<testcase classname="Checkout" name="DISABLED_Busy"'
+        self.base.write_text(
+            f'<testsuite>{cases} status="run" result="completed"><failure/></testcase>'
+            '</testsuite>',
+            encoding="utf-8",
+        )
+        for attributes in ('status="notrun" result="suppressed"', 'status="notrun"'):
+            with self.subTest(attributes=attributes):
+                self.head.write_text(
+                    f'<testsuite>{cases} {attributes}/></testsuite>', encoding="utf-8",
+                )
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    status = main([
+                        "--base", str(self.base), "--head", str(self.head),
+                        "--format", "json", "--fail-on-not-run",
+                    ])
+                report = json.loads(out.getvalue())
+                self.assertEqual(status, 1)
+                self.assertEqual(report["gate_reasons"], ["not_run"])
+                self.assertEqual(report["counts"]["resolved_failure"], 0)
+                self.assertEqual(report["cases"][0]["head"]["attempts"], {"skip": 1})
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -118,6 +142,77 @@ class CLITests(unittest.TestCase):
         code, text, _ = self.invoke("--head", str(skip_shard))
         self.assertEqual(code, 0)
         self.assertIn("- a (failure → pass)", text)
+
+    def test_not_run_gate_blocks_previous_failures_only_skipped(self):
+        self.base.write_text(
+            '<testsuite><testcase name="a"><failure/></testcase><testcase name="b"/></testsuite>',
+            encoding="utf-8",
+        )
+        self.head.write_text(
+            '<testsuite><testcase name="a"><skipped/></testcase>'
+            '<testcase name="b"><skipped/></testcase></testsuite>',
+            encoding="utf-8",
+        )
+        self.assertEqual(self.invoke("--fail-on-missing")[0], 0)
+        for policy in ("--fail-on-new", "--fail-on-any"):
+            with self.subTest(policy=policy):
+                status, output, error = self.invoke(policy, "--fail-on-not-run", "--format", "json")
+                self.assertEqual((status, error), (1, ""))
+                self.assertEqual(json.loads(output)["counts"]["not_run"], 1)
+        self.assertEqual(self.invoke("--exit-zero", "--fail-on-not-run")[0], 0)
+        passing = self.head.with_name("pass-shard.xml")
+        passing.write_text('<testsuite><testcase name="a"/></testsuite>', encoding="utf-8")
+        self.assertEqual(self.invoke("--fail-on-not-run", "--head", str(passing))[0], 0)
+
+    def test_json_gate_reasons_are_ordered_and_independent_of_report_counts(self):
+        self.base.write_text(
+            '<testsuite><testcase name="known"><failure/></testcase>'
+            '<testcase name="skipped"><failure/></testcase><testcase name="missing"/></testsuite>',
+            encoding="utf-8",
+        )
+        self.head.write_text(
+            '<testsuite><testcase name="known"><failure/></testcase>'
+            '<testcase name="skipped"><skipped/></testcase>'
+            '<testcase name="new"><failure/></testcase></testsuite>',
+            encoding="utf-8",
+        )
+        flags = ("--fail-on-missing", "--fail-on-not-run", "--format", "json", "--summary-only")
+        for policy, expected in (
+            ("--fail-on-any", ["new_failure", "known_failure", "missing", "not_run"]),
+            ("--fail-on-new", ["new_failure", "missing", "not_run"]),
+            ("--exit-zero", []),
+        ):
+            with self.subTest(policy=policy):
+                code, output, error = self.invoke(policy, *flags)
+                report = json.loads(output)
+                self.assertEqual((code, error), (int(bool(expected)), ""))
+                self.assertEqual(report["gate_reasons"], expected)
+                self.assertEqual(report["counts"]["missing"], 1)
+                self.assertEqual(report["counts"]["not_run"], 1)
+
+    def test_human_reports_explain_which_categories_blocked(self):
+        self.base.write_text(
+            '<testsuite><testcase name="known"><failure/></testcase>'
+            '<testcase name="skipped"><failure/></testcase><testcase name="missing"/></testsuite>',
+            encoding="utf-8",
+        )
+        self.head.write_text(
+            '<testsuite><testcase name="known"><failure/></testcase>'
+            '<testcase name="skipped"><skipped/></testcase>'
+            '<testcase name="new"><failure message="private diagnostic"/></testcase></testsuite>',
+            encoding="utf-8",
+        )
+        reasons = "Blocking results: New failures (1); Missing cases (1); Previous failures now skipped (1)"
+        for format_name in ("text", "markdown", "pr-comment", "html"):
+            with self.subTest(format_name=format_name):
+                flags = (
+                    "--format", format_name, "--summary-only", "--fail-on-missing", "--fail-on-not-run",
+                )
+                code, output, error = self.invoke(*flags)
+                self.assertEqual((code, error), (1, ""))
+                self.assertIn(reasons, output)
+                self.assertNotIn("private diagnostic", output)
+                self.assertNotIn("Blocking results:", self.invoke("--exit-zero", *flags)[1])
 
     def test_missing_flag_exits_one_without_failures(self):
         self.head.write_text('<testsuite><testcase name="new"/></testsuite>', encoding="utf-8")

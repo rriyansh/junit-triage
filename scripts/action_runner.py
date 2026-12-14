@@ -40,15 +40,35 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
     fail_on_missing = boolean_input(
         environ.get("JUNIT_TRIAGE_FAIL_ON_MISSING", "false"), "fail-on-missing"
     )
+    fail_on_not_run = boolean_input(
+        environ.get("JUNIT_TRIAGE_FAIL_ON_NOT_RUN", "false"), "fail-on-not-run"
+    )
     post_summary = boolean_input(environ.get("JUNIT_TRIAGE_POST_SUMMARY", "true"), "post-summary")
     summary_only = boolean_input(environ.get("JUNIT_TRIAGE_SUMMARY_ONLY", "false"), "summary-only")
+    output_format = environ.get("JUNIT_TRIAGE_FORMAT", "text").strip().lower()
+    if output_format not in ("text", "markdown", "json", "html"):
+        raise InputError("'format' must be text, markdown, json, or html")
+    output = environ.get("JUNIT_TRIAGE_OUTPUT", "")
+    expected = environ.get("JUNIT_TRIAGE_EXPECTED_TESTS", "")
     # Using --key=value also handles a path starting with '-'.
     args = report_args
     args.append(gate_flags[selected_gate] if selected_gate else (
         "--fail-on-new" if fail_on_new else "--exit-zero"
     ))
+    if expected:
+        if not expected.strip():
+            raise InputError("'expected-tests' requires a nonblank file path")
+        args.append(f"--expected-tests={expected}")
     if fail_on_missing:
         args.append("--fail-on-missing")
+    if fail_on_not_run:
+        args.append("--fail-on-not-run")
+    if output_format != "text":
+        args.append(f"--format={output_format}")
+    if output:
+        if not output.strip():
+            raise InputError("'output' requires a nonblank file path")
+        args.append(f"--output={output}")
     if post_summary:
         args.append("--step-summary")
     if summary_only:

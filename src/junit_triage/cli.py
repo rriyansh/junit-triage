@@ -3,12 +3,14 @@ import argparse
 import os
 import stat
 import sys
+from collections import Counter
 from glob import iglob
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .compare import Change, compare_reports, gate_failed
+from .compare import compare_reports, gate_categories
+from .manifest import read_expected_tests
 from .parser import MAX_FILES, InputError, read_report
 from .render import render, visible
 
@@ -54,14 +56,6 @@ def _write_file(path: Path, data: str, inputs: list[Path]) -> None:
     finally:
         if tmp is not None:
             tmp.unlink(missing_ok=True)
-
-
-def _gate(changes: list[Change], policy: str, fail_on_missing: bool) -> bool:
-    if policy == "zero":
-        return False
-    if policy == "any" and any(row.head and row.head.worst.failing for row in changes):
-        return True
-    return gate_failed(changes, fail_on_missing)
 
 
 def _github_path(name: str, inputs: list[Path], conflicts: list[Path]) -> Path:
@@ -114,7 +108,11 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
     parser.add_argument("--head-glob", action="append", default=[], help="quoted current shard pattern; repeatable")
     parser.add_argument("--format", choices=("text", "markdown", "json", "pr-comment", "html"), default="text")
     parser.add_argument("--output", type=Path, help="write the result atomically to this file")
+    parser.add_argument("--expected-tests", type=Path, metavar="MANIFEST",
+                        help="check expected JSON identities and gate on missing cases")
     parser.add_argument("--fail-on-missing", action="store_true", help="also fail if a baseline case is missing")
+    parser.add_argument("--fail-on-not-run", action="store_true",
+                        help="also fail if a previously failing case was only skipped")
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--fail-on-new", dest="gate", action="store_const", const="new", default="new",
                         help="gate on new failures (default)")
@@ -137,9 +135,17 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
         head_paths = _report_paths(options.head, options.head_glob, "current")
         baseline = read_report(base_paths)
         current = read_report(head_paths)
-        changes = compare_reports(baseline, current, ordered=not options.summary_only)
-        blocked = _gate(changes, options.gate, options.fail_on_missing)
+        expected = read_expected_tests(options.expected_tests) if options.expected_tests is not None else frozenset()
+        changes = compare_reports(baseline, current, expected=expected, ordered=not options.summary_only)
+        counts = Counter(row.category for row in changes)
+        selected = gate_categories(options.gate, options.fail_on_missing, options.fail_on_not_run)
+        if expected and options.gate != "zero":
+            selected += ("expected_missing",)
+        gate_reasons = tuple(category for category in selected if counts[category])
+        blocked = bool(gate_reasons)
         inputs = base_paths + head_paths
+        if options.expected_tests is not None:
+            inputs.append(options.expected_tests)
         conflicts = [options.output] if options.output is not None else []
         summary_path = _github_path("GITHUB_STEP_SUMMARY", inputs, conflicts) if options.step_summary else None
         if summary_path is not None:
@@ -149,17 +155,26 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
         if color_enabled is None:
             color_enabled = not options.output and "NO_COLOR" not in os.environ and sys.stdout.isatty()
         report = render(changes, options.format, blocked, summary_only=options.summary_only,
-                        color=color_enabled, gate_disabled=options.gate == "zero")
+                        color=color_enabled, gate_disabled=options.gate == "zero",
+                        gate_reasons=gate_reasons, category_counts=counts)
         if options.output:
             _write_file(options.output, report, inputs)
         if summary_path is not None:
             summary = render(changes, "markdown", blocked, summary_only=options.summary_only,
-                             gate_disabled=options.gate == "zero", max_bytes=60_000)
+                             gate_disabled=options.gate == "zero", max_bytes=60_000,
+                             gate_reasons=gate_reasons, category_counts=counts)
             _append_github(summary_path, summary, inputs, "GITHUB_STEP_SUMMARY")
         if outputs_path is not None:
-            new = sum(row.category == "new_failure" for row in changes)
-            known = sum(row.category == "known_failure" for row in changes)
-            outputs = f"new-failures={new}\nknown-failures={known}\ngate-failed={str(blocked).lower()}\n"
+            outputs = (
+                f"new-failures={counts['new_failure']}\n"
+                f"known-failures={counts['known_failure']}\n"
+                f"gate-failed={str(blocked).lower()}\n"
+                f"missing-tests={counts['missing']}\n"
+                f"not-run-tests={counts['not_run']}\n"
+                f"gate-reasons={','.join(gate_reasons)}\n"
+            )
+            if options.expected_tests is not None:
+                outputs += f"expected-missing-tests={counts['expected_missing']}\n"
             _append_github(outputs_path, outputs, inputs, "GITHUB_OUTPUT")
         if not options.output:
             # Pipe the Unicode report consistently, including Windows redirected output.

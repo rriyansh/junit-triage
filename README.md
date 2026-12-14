@@ -2,6 +2,8 @@
 
 **Did this pull request break a test, or was it already failing?** Give JUnit Triage the baseline and current JUnit XML reports. It separates new regressions from known failures, fixes, and missing cases. Run it locally or use it as a CI gate without credentials, runtime dependencies, or report uploads.
 
+Read the [JUnit Triage case study](https://iamreyansh.online/projects/junit-triage) for a worked regression example, or find more tools on [Reyansh Dixit’s GitHub profile](https://github.com/rriyansh).
+
 [![CI](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/rriyansh/junit-triage)](https://github.com/rriyansh/junit-triage/releases)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -82,6 +84,7 @@ The checked-in fixtures intentionally exit **1**: there is one new failure, one 
 JUnit Triage
 CI gate: failed
 New failures: 1 | Known: 1 | Resolved: 1 | Missing: 1 | Added: 1 | Previously failing now skipped: 0
+Blocking results: New failures (1)
 
 New failures (1)
 - demo.checkout / rejects_expired_coupon (pass → failure)
@@ -107,6 +110,29 @@ These cases passed and failed across observed rows; this is not proof of flakine
 
 [See the same run in rendered GitHub Markdown](docs/markdown-preview.md).
 
+### Reject incomplete sharded runs
+
+A well-formed shard can still omit tests. Pass an independently collected manifest
+to require specific test identities across the union of the current XML reports:
+
+```bash
+# Create the manifest from a known-complete reference run, not the run under test.
+junit-triage --base complete.xml --head complete.xml --format json \
+  | jq '[.cases[].identity]' > expected-tests.json
+junit-triage --base baseline.xml --head shard-a.xml --head shard-b.xml \
+  --expected-tests expected-tests.json
+```
+
+The manifest is a nonempty JSON array of `{"source":"class","scope":["Checkout"],"name":"test_total"}`
+identities. Use the report's exact identities, including parameterized names. Cases
+absent from every head shard are reported as `expected_missing` and block the
+gate even if all reported tests pass. A skipped test has a reported verdict, so
+it counts as present. Additional tests are allowed; intentional deletions from
+the baseline are only gated when independently requested by `--fail-on-missing`.
+`--exit-zero` disables result gates but still rejects invalid manifests.
+In the GitHub Action on current main, pass `expected-tests: expected-tests.json`;
+the step exposes `expected-missing-tests` when a manifest is supplied.
+
 ### Compare sharded runs and save JSON
 
 Repeat literal input flags or discover shards with quoted `--base-glob` and `--head-glob`. A pattern like `artifacts/base/*/junit.xml` matches one shard directory per `*`. Recursive `**` is not supported. Each pattern must match, and selecting a report twice is an input error. Wildcards passed to `--base` or `--head` remain literal.
@@ -118,7 +144,13 @@ junit-triage \
   --fail-on-missing --format json --output triage.json
 ```
 
-JSON keeps `schema_version: 1` and adds normalized fingerprint IDs and their comparability status, without raw diagnostics. `--summary-only` omits the `cases` array. A completed comparison still writes the report when it exits `1`. Preserve the output on job failure if your CI consumes it. A test identity is `classname` plus the original `name`, including any parameterized suffix, or the named suite path plus `name` when there is no class. Compare each platform separately when it emits the same test identities.
+JSON keeps `schema_version: 1` and adds normalized fingerprint IDs and their comparability status, without raw diagnostics. The CLI's `gate_reasons` array contains only the categories that blocked the run (or is empty when the gate passed or was disabled). `--summary-only` omits the `cases` array. A completed comparison still writes the report when it exits `1`. Preserve the output on job failure if your CI consumes it. A test identity is `classname` plus the original `name`, including any parameterized suffix, or the named suite path plus `name` when there is no class. Compare each platform separately when it emits the same test identities.
+
+For [Maven Surefire/Failsafe retries](https://maven.apache.org/surefire/maven-surefire-plugin/examples/rerun-failing-tests.html), diagnostics from `rerunFailure` and `rerunError` on persistently failing test cases also contribute to signature comparison. Nested retry stdout/stderr is ignored, and these diagnostic elements don’t add separate case observations. A successful retry reported as a `flakyFailure` or `flakyError` stays a pass.
+
+[GoogleTest](https://github.com/google/googletest/blob/main/docs/advanced.md#generating-an-xml-report) cases with `status="notrun"` count as skipped even without a `<skipped/>` element. If a previously failing case is now disabled, the report lists it as not run, not resolved; `--fail-on-not-run` can block CI on that result.
+
+Node.js ESM stack frames with local `file:///` URLs retain the filename and function in failure fingerprints, but ignore line and column shifts. Raw diagnostics keep the original coordinates. Reports from the [Node.js JUnit reporter](https://nodejs.org/api/test.html#test-reporters) can mix top-level tests and named suites. Generate the XML with `node --test --test-reporter=junit --test-reporter-destination=report.xml`, then pass the baseline and candidate reports to the comparison above.
 
 ## Why use a CI test failure triage CLI?
 
@@ -170,13 +202,25 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 | `head-glob` | Without `head` | None | One current glob per line, e.g. `artifacts/head/*/junit.xml` (current source) |
 | `gate` | No | Unset | Choose `new` for new failures, `any` for any current failure, or `off` for report-only. An explicit policy overrides `fail-on-new`. |
 | `fail-on-new` | No | `true` | Legacy switch used only when `gate` is unset. `false` does not suppress invalid inputs. |
+| `fail-on-not-run` | No | `false` | Additionally fail when a previously failing case has only skipped observations in the head reports, unless the result gate is off. |
 | `fail-on-missing` | No | `false` | Additionally fail if a baseline test is missing, unless the result gate is off. |
+| `format` | No | `text` | The primary report format: `text`, `markdown`, `json`, or `html`. Does not change the GitHub job summary. |
+| `output` | No | Unset | Atomically save the primary report to a file instead of standard output. The directory must already exist. |
 | `post-summary` | No | `true` | Append trace-free Markdown to the job summary; does not post a PR comment. |
-| `summary-only` | No | `false` | Show counts without test identities in the log and summary. Gate and outputs are unchanged. |
+| `summary-only` | No | `false` | Show counts without test identities in the primary report and job summary. Gate and outputs are unchanged. |
 
 The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Literal path inputs and dedicated glob inputs are never interpreted as shell commands. The glob inputs are available in this source revision, not at `v2.1.0`.
 
-The v2 Action exposes `new-failures`, `known-failures`, and `gate-failed` (for example `${{ steps.triage.outputs['new-failures'] }}`) in later workflow steps. Outputs are only counts and a Boolean string; report names and diagnostics are never written there. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
+The Action exposes `new-failures`, `known-failures`, `missing-tests`, `not-run-tests`, `gate-failed`, and `gate-reasons` in later workflow steps (for example `${{ steps.triage.outputs['missing-tests'] }}`). `gate-reasons` is an empty string unless a policy blocked; otherwise it lists the applicable category IDs in this order: `new_failure`, `known_failure`, `missing`, `not_run`. Report names and diagnostics are never written to step outputs. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
+
+### Keep a report artifact when the gate fails
+
+On current source, add `format: json` and `output: triage.json` under the triage step's
+`with:` inputs. Use `format: html` and `output: triage.html` for a report that can be
+opened offline. The Action writes the file before returning a gate failure; run
+your artifact step with `if: ${{ always() }}` and pass it the same path. Keep
+`post-summary: 'true'` if you also want the short Markdown summary in GitHub.
+A full report can contain test names; use `summary-only: 'true'` for counts only.
 
 ### Upgrade from v0.2.0
 
@@ -264,6 +308,7 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 | `--fail-on-new` | Default: gate on new failures. |
 | `--fail-on-any` | Gate on any current failure, including known failures. |
 | `--exit-zero` | Suppress result gates, including missing cases. Input and output errors still exit `2`. |
+| `--fail-on-not-run` | Also gate when a previously failing case has only skipped observations in the head reports, unless `--exit-zero` is used. A recorded pass on any shard is still a pass. |
 | `--fail-on-missing` | Also gate when a baseline case is absent from the current reports, unless `--exit-zero` is used. |
 | `--format text\|markdown\|json\|pr-comment\|html` | Select output. Default: `text`. PR-comment mode is the only format that includes stack trace text. |
 | `--summary-only` | Include counts and result status without per-test rows, including in JSON. |
@@ -275,6 +320,8 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 The three gate switches are mutually exclusive, as are the two color switches.
 
 ## Reading a CI result
+
+When a gate fails, the report and GitHub job summary list the blocking categories and counts in `Blocking results`. Categories that did not block this run still appear in the overall counts.
 
 | You see | What to do next |
 | --- | --- |

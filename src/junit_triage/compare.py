@@ -36,13 +36,16 @@ CATEGORIES = (
 )
 
 
-def compare_reports(base: Report, head: Report, *, ordered: bool = True) -> list[Change]:
+def compare_reports(
+    base: Report, head: Report, *, expected: frozenset[CaseKey] = frozenset(),
+    ordered: bool = True,
+) -> list[Change]:
     changes: list[Change] = []
-    keys = base.keys() | head.keys()
+    keys = base.keys() | head.keys() | expected
     for key in sorted(keys) if ordered else keys:
         previous, current = base.get(key), head.get(key)
         if current is None:
-            category = "missing"
+            category = "expected_missing" if key in expected else "missing"
         elif current.worst.failing:
             # Missing or truncated details cannot prove that an existing failure changed.
             changed_signature = (
@@ -68,8 +71,24 @@ def compare_reports(base: Report, head: Report, *, ordered: bool = True) -> list
     return changes
 
 
-def gate_failed(changes: list[Change], fail_on_missing: bool) -> bool:
-    return any(
-        row.category == "new_failure" or (fail_on_missing and row.category == "missing")
-        for row in changes
-    )
+def gate_categories(
+    policy: str, fail_on_missing: bool, fail_on_not_run: bool,
+) -> tuple[str, ...]:
+    """Return the ordered categories selected by this CLI/Action gate."""
+    if policy == "zero":
+        return ()
+    selected = ["new_failure"]
+    if policy == "any":
+        selected.append("known_failure")
+    if fail_on_missing:
+        selected.append("missing")
+    if fail_on_not_run:
+        selected.append("not_run")
+    return tuple(selected)
+
+
+def gate_failed(
+    changes: list[Change], fail_on_missing: bool, *, fail_on_not_run: bool = False,
+) -> bool:
+    selected = gate_categories("new", fail_on_missing, fail_on_not_run)
+    return any(row.category in selected for row in changes)

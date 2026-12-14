@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from junit_triage.compare import compare_reports
 from junit_triage.model import CaseKey, Status
 from junit_triage.parser import InputError, read_report
 
@@ -27,6 +28,20 @@ class ParserTests(unittest.TestCase):
             with self.subTest(xml=xml):
                 self.assertEqual(read_report([self.write(xml)])[CaseKey("suite", (), "a")].worst, Status.PASS)
 
+    def test_node_reporter_root_cases_can_coexist_with_named_suites(self):
+        report = self.write("""<?xml version="1.0" encoding="utf-8"?>
+        <testsuites>
+          <testcase name="plain" classname="test" time="0.001" file="/example/check.test.mjs">
+            <failure type="testCodeFailure" message="broken">Error: broken</failure>
+          </testcase>
+          <testsuite name="suite">
+            <testcase name="nested" classname="suite" time="0.001"/>
+          </testsuite>
+        </testsuites>""")
+        rows = read_report([report])
+        self.assertEqual(rows[CaseKey("class", ("test",), "plain")].worst, Status.FAILURE)
+        self.assertEqual(rows[CaseKey("class", ("suite",), "nested")].worst, Status.PASS)
+
     def test_namespaced_nested_suites(self):
         path = self.write('<j:testsuites xmlns:j="urn:junit"><j:testsuite name="a"><j:testsuite name="b"><j:testcase name="works"><j:error/></j:testcase></j:testsuite></j:testsuite></j:testsuites>')
         self.assertEqual(read_report([path])[CaseKey("suite", ("a", "b"), "works")].worst, Status.ERROR)
@@ -48,6 +63,44 @@ class ParserTests(unittest.TestCase):
         p = self.write('<testsuite tests="0" failures="0"><testcase name="a"><failure/><error/></testcase></testsuite>')
         self.assertEqual(read_report([p])[CaseKey("suite", (), "a")].worst, Status.ERROR)
 
+    def test_surefire_rerun_diagnostics_preserve_the_primary_outcome(self):
+        xml = """<testsuite><testcase name="retry">
+            <failure type="AssertionError" message="original failure">first trace</failure>
+            <rerunError type="IOException" message="retry error">
+                <stackTrace>retry trace</stackTrace>
+                <system-out>irrelevant stdout</system-out><system-err>irrelevant stderr</system-err>
+            </rerunError>
+        </testcase></testsuite>"""
+        base = read_report([self.write(xml, "surefire-base.xml")])
+        key = CaseKey("suite", (), "retry")
+        self.assertEqual(base[key].outcomes, {Status.FAILURE: 1})
+        self.assertTrue(base[key].comparable)
+        details = {item.status: item for item in base[key].details.values()}
+        self.assertEqual(details[Status.ERROR].trace, "retry trace")
+        self.assertEqual(details[Status.FAILURE].trace, "first trace")
+        logs_changed = xml.replace("irrelevant stdout", "different stdout")
+        head = read_report([self.write(logs_changed, "surefire-head.xml")])
+        self.assertEqual(compare_reports(base, head)[0].category, "known_failure")
+        trace_changed = logs_changed.replace("retry trace", "new retry trace").replace(
+            "rerunError", "rerunFailure"
+        )
+        head = read_report([self.write(trace_changed, "surefire-head.xml")])
+        self.assertEqual(compare_reports(base, head)[0].category, "new_failure")
+
+    def test_recovered_surefire_flake_remains_a_pass(self):
+        path = self.write("""<testsuite><testcase name="recovered">
+            <flakyFailure type="AssertionError"><stackTrace>historical failure</stackTrace></flakyFailure>
+            <flakyError type="IOException"><stackTrace>historical error</stackTrace></flakyError>
+        </testcase></testsuite>""")
+        test = read_report([path])[CaseKey("suite", (), "recovered")]
+        self.assertEqual(test.outcomes, {Status.PASS: 1})
+        self.assertEqual(test.details, {})
+
+    def test_persistent_surefire_retry_without_primary_failure_is_invalid(self):
+        path = self.write('<testsuite><testcase name="broken"><rerunFailure/></testcase></testsuite>')
+        with self.assertRaisesRegex(InputError, "requires a primary failure or error"):
+            read_report([path])
+
     def test_does_not_confuse_nested_error_text_with_outcome(self):
         p = self.write('<testsuite><testcase name="a"><system-out>&lt;error&gt;</system-out></testcase></testsuite>')
         self.assertEqual(read_report([p])[CaseKey("suite", (), "a")].worst, Status.PASS)
@@ -56,7 +109,8 @@ class ParserTests(unittest.TestCase):
         for xml in (
             '<testsuite><testcase name="a"/>', '<html><testcase name="a"/></html>',
             '<testsuite><testcase name=" "/></testsuite>', '<testsuite/>',
-            '<testsuites><testcase name="a"/></testsuites>', '',
+            '<testsuites><properties><testcase name="a"/></properties></testsuites>',
+            '<testsuite><testsuites><testcase name="a"/></testsuites></testsuite>', '',
         ):
             with self.subTest(xml=xml), self.assertRaises(InputError):
                 read_report([self.write(xml)])

@@ -23,6 +23,9 @@ MAX_DETAILS_CHARS_PER_SIDE = 16 * 1024**2
 ROOTS = {"testsuite", "testsuites"}
 SUITE_COUNT_ATTRIBUTES = ("tests", "failures", "errors", "skipped", "disabled")
 OUTCOMES = {"skipped": Status.SKIP, "failure": Status.FAILURE, "error": Status.ERROR}
+# Surefire/Failsafe puts these only after a primary failure when all retries fail.
+SUREFIRE_RERUNS = {"rerunFailure": Status.FAILURE, "rerunError": Status.ERROR}
+DIAGNOSTIC_TAGS = {"failure", "error", *SUREFIRE_RERUNS}
 
 
 def _is_zero_count(value: str) -> bool:
@@ -48,6 +51,7 @@ class _Diagnostic:
     parts: list[str] = field(default_factory=list)
     length: int = 0
     truncated: bool = False
+    rerun: bool = False
 
     def append(self, text: str) -> None:
         available = MAX_DIAGNOSTIC_LENGTH - self.length
@@ -70,11 +74,22 @@ class _Reader:
     current_diagnostic: _Diagnostic | None = None
     case_details: dict[str, FailureDetail] = field(default_factory=dict)
     incomplete_case: bool = False
+    case_has_rerun: bool = False
     retained_chars: int = 0
 
     def characters(self, text: str) -> None:
-        if self.current_diagnostic is not None:
-            self.current_diagnostic.append(text)
+        diagnostic = self.current_diagnostic
+        if diagnostic is None:
+            return
+        if diagnostic.rerun:
+            # Exclude embedded stdout/stderr; they are not failure diagnostics.
+            # Older reporters may put the trace directly inside the rerun.
+            tag = self.stack[-1].tag
+            if tag not in SUREFIRE_RERUNS and not (
+                tag == "stackTrace" and self.stack[-2].tag in SUREFIRE_RERUNS
+            ):
+                return
+        diagnostic.append(text)
 
     def forbidden(self, *_args: object) -> NoReturn:
         raise InputError("DTD and entity declarations are not supported")
@@ -97,8 +112,11 @@ class _Reader:
                 if name in attributes
             )
         if tag == "testcase":
-            if parent != "testsuite" or self.case_key is not None:
-                raise InputError("<testcase> must be directly inside a <testsuite>")
+            # Node's built-in JUnit reporter emits top-level tests directly
+            # under the root <testsuites>, alongside optional named suites.
+            flat_root_case = parent == "testsuites" and len(self.stack) == 1
+            if (parent != "testsuite" and not flat_root_case) or self.case_key is not None:
+                raise InputError("<testcase> must be inside a <testsuite> or the root <testsuites>")
             name = attributes.get("name", "")
             classname = attributes.get("classname", "")
             if not name.strip():
@@ -116,12 +134,22 @@ class _Reader:
             if len(name) + sum(map(len, scope)) > MAX_KEY_LENGTH:
                 raise InputError(f"test identity exceeds {MAX_KEY_LENGTH} characters")
             self.case_key = CaseKey("class" if has_class else "suite", scope, name)
-            self.status = Status.PASS
+            # GoogleTest writes disabled tests with status="notrun" and no
+            # <skipped/> child. A real failure/error child still takes precedence.
+            self.status = Status.SKIP if attributes.get("status") == "notrun" else Status.PASS
             self.case_details.clear()
             self.incomplete_case = False
-        elif tag in OUTCOMES and parent == "testcase" and self.case_key is not None:
-            outcome = OUTCOMES[tag]
-            self.status = max(self.status, outcome)
+            self.case_has_rerun = False
+        elif (tag in OUTCOMES or tag in SUREFIRE_RERUNS) and (
+            parent == "testcase" and self.case_key is not None
+        ):
+            rerun = tag in SUREFIRE_RERUNS
+            if rerun:
+                self.case_has_rerun = True
+                outcome = SUREFIRE_RERUNS[tag]
+            else:
+                outcome = OUTCOMES[tag]
+                self.status = max(self.status, outcome)
             if outcome.failing:
                 error_type = attributes.get("type", "")
                 message = attributes.get("message", "")
@@ -131,6 +159,7 @@ class _Reader:
                     message[:MAX_DIAGNOSTIC_LENGTH],
                     truncated=max(len(error_type), len(message))
                     > MAX_DIAGNOSTIC_LENGTH,
+                    rerun=rerun,
                 )
         suite_name = attributes.get("name", "") if tag == "testsuite" else ""
         if len(suite_name) > MAX_LABEL_LENGTH:
@@ -140,13 +169,15 @@ class _Reader:
     def end(self, _name: str) -> None:
         frame = self.stack.pop()
         if (
-            frame.tag in {"failure", "error"}
+            frame.tag in DIAGNOSTIC_TAGS
             and self.stack
             and self.stack[-1].tag == "testcase"
         ):
             diagnostic, self.current_diagnostic = self.current_diagnostic, None
             if diagnostic is not None:
                 trace = "".join(diagnostic.parts)
+                if diagnostic.rerun:
+                    trace = trace.strip()
                 useful = any(
                     part.strip()
                     for part in (diagnostic.error_type, diagnostic.message, trace)
@@ -169,6 +200,8 @@ class _Reader:
         if frame.tag == "testcase":
             if self.case_key is None:
                 raise InputError("testcase closed without an identity")
+            if self.case_has_rerun and not self.status.failing:
+                raise InputError("a Surefire rerun diagnostic requires a primary failure or error")
             self.cases += 1
             if self.cases > MAX_OBSERVATIONS:
                 raise InputError(

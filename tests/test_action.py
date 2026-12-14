@@ -1,5 +1,6 @@
 """Tests for the composite action's environment-to-argv adapter."""
 import unittest
+import json
 import os
 import subprocess
 import sys
@@ -64,6 +65,36 @@ class ActionArgumentsTests(unittest.TestCase):
                 "JUNIT_TRIAGE_FAIL_ON_MISSING": "not a boolean",
             })
 
+    def test_action_validates_and_forwards_not_run_switch(self) -> None:
+        env = {"JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml"}
+        self.assertIn("--fail-on-not-run", action_arguments({
+            **env, "JUNIT_TRIAGE_FAIL_ON_NOT_RUN": "true",
+        }))
+        with self.assertRaisesRegex(InputError, "^'fail-on-not-run' must be true or false$"):
+            action_arguments({**env, "JUNIT_TRIAGE_FAIL_ON_NOT_RUN": "invalid"})
+
+    def test_output_path_remains_literal_and_format_is_explicit(self) -> None:
+        env = {"JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml"}
+        args = action_arguments({
+            **env, "JUNIT_TRIAGE_FORMAT": " JSON ", "JUNIT_TRIAGE_OUTPUT": "-triage report.json",
+        })
+        self.assertIn("--format=json", args)
+        self.assertIn("--output=-triage report.json", args)
+
+    def test_action_rejects_unsupported_formats_without_echoing_values(self) -> None:
+        with self.assertRaisesRegex(InputError, "^'format' must be text, markdown, json, or html$"):
+            action_arguments({
+                "JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml",
+                "JUNIT_TRIAGE_FORMAT": "unsupported confidential value",
+            })
+
+    def test_action_rejects_whitespace_only_output_paths(self) -> None:
+        with self.assertRaisesRegex(InputError, "^'output' requires a nonblank file path$"):
+            action_arguments({
+                "JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml",
+                "JUNIT_TRIAGE_OUTPUT": " ",
+            })
+
     def test_multiline_report_inputs_preserve_order(self) -> None:
         self.assertEqual(
             action_arguments({"JUNIT_TRIAGE_BASE": "a.xml\r\n\r\nb.xml", "JUNIT_TRIAGE_HEAD": "c.xml\nd.xml"})[:4],
@@ -99,10 +130,22 @@ class ActionArgumentsTests(unittest.TestCase):
 
 
 class ActionRunnerTests(unittest.TestCase):
+    def test_previously_failing_case_now_skipped_can_block_action(self) -> None:
+        result, summary, outputs = self.run_action(
+            known_failure=True, skip_head=True, fail_on_not_run=True,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Previously failing now skipped: 1", summary or "")
+        self.assertIn("Blocking results: Previous failures now skipped (1)", summary or "")
+        self.assertNotIn("Failure trace", summary or "")
+        self.assertIn("gate-failed=true", outputs or "")
+        self.assertIn("not-run-tests=1", outputs or "")
+        self.assertIn("gate-reasons=not_run", outputs or "")
+
     def run_action(self, *, identical: bool = False, gate: bool = True, summary: bool = True,
                    missing: bool = False, output_alias: str | None = None,
                    explicit_gate: str = "", known_failure: bool = False,
-                   summary_only: bool = False
+                   summary_only: bool = False, skip_head: bool = False, fail_on_not_run: bool = False
                    ) -> tuple[subprocess.CompletedProcess[str], str | None, str | None]:
         runner = Path(__file__).resolve().parents[1] / "scripts" / "action_runner.py"
         with TemporaryDirectory() as tmp:
@@ -114,6 +157,8 @@ class ActionRunnerTests(unittest.TestCase):
             )
             if not missing:
                 failure = "" if identical else '<failure message="failed">trace</failure>'
+                if skip_head:
+                    failure = "<skipped/>"
                 (workdir / "head file.xml").write_text(
                     f'<testsuite name="CI"><testcase classname="X" name="test_x">{failure}</testcase></testsuite>',
                     encoding="utf-8",
@@ -133,6 +178,7 @@ class ActionRunnerTests(unittest.TestCase):
                     "JUNIT_TRIAGE_GATE": explicit_gate,
                     "JUNIT_TRIAGE_SUMMARY_ONLY": str(summary_only).lower(),
                     "JUNIT_TRIAGE_FAIL_ON_MISSING": "false",
+                    "JUNIT_TRIAGE_FAIL_ON_NOT_RUN": str(fail_on_not_run).lower(),
                     "GITHUB_STEP_SUMMARY": str(summary_path),
                     "GITHUB_OUTPUT": str(output_path),
                 },
@@ -149,7 +195,39 @@ class ActionRunnerTests(unittest.TestCase):
         result, summary, outputs = self.run_action()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("New failures: 1", summary or "")
-        self.assertEqual((outputs or "").split(), ["new-failures=1", "known-failures=0", "gate-failed=true"])
+        self.assertEqual(dict(line.split("=", 1) for line in (outputs or "").split()), {
+            "new-failures": "1", "known-failures": "0", "gate-failed": "true",
+            "missing-tests": "0", "not-run-tests": "0", "gate-reasons": "new_failure",
+        })
+
+    def test_action_writes_artifact_even_when_gate_blocks(self) -> None:
+        repo = Path(__file__).resolve().parents[1]
+        for fmt in ("json", "html"):
+            with self.subTest(fmt=fmt), TemporaryDirectory() as tmp:
+                workdir = Path(tmp)
+                artifact = workdir / f"triage result.{fmt}"
+                summary = workdir / "summary.md"
+                outputs = workdir / "outputs.txt"
+                result = subprocess.run(
+                    [sys.executable, "-I", str(repo / "scripts" / "action_runner.py")],
+                    cwd=workdir, capture_output=True, text=True, encoding="utf-8", timeout=10, check=False,
+                    env={
+                        **os.environ, "JUNIT_TRIAGE_BASE": str(repo / "examples" / "baseline.xml"),
+                        "JUNIT_TRIAGE_HEAD": str(repo / "examples" / "current.xml"),
+                        "JUNIT_TRIAGE_GATE": "new", "JUNIT_TRIAGE_POST_SUMMARY": "true",
+                        "JUNIT_TRIAGE_FORMAT": fmt, "JUNIT_TRIAGE_OUTPUT": artifact.name,
+                        "GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": str(outputs),
+                    },
+                )
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (1, "", ""))
+                content = artifact.read_text(encoding="utf-8")
+                if fmt == "json":
+                    self.assertEqual(json.loads(content)["gate_reasons"], ["new_failure"])
+                else:
+                    self.assertIn("<!doctype html>", content)
+                    self.assertIn("CI gate:</strong> Failed:", content)
+                self.assertIn("## JUnit Triage", summary.read_text(encoding="utf-8"))
+                self.assertIn("gate-failed=true", outputs.read_text(encoding="utf-8"))
 
     def test_summary_only_hides_case_names_without_changing_gate_or_counts(self) -> None:
         baseline, full_summary, full_outputs = self.run_action()
@@ -184,10 +262,10 @@ class ActionRunnerTests(unittest.TestCase):
         default, _, default_out = self.run_action(known_failure=True)
         strict, _, strict_out = self.run_action(known_failure=True, explicit_gate="any")
         self.assertEqual((default.returncode, strict.returncode), (0, 1))
-        self.assertEqual((default_out or "").split(),
-                         ["new-failures=0", "known-failures=1", "gate-failed=false"])
-        self.assertEqual((strict_out or "").split(),
-                         ["new-failures=0", "known-failures=1", "gate-failed=true"])
+        self.assertIn("known-failures=1", default_out or "")
+        self.assertIn("gate-reasons=\n", default_out or "")
+        self.assertIn("known-failures=1", strict_out or "")
+        self.assertIn("gate-reasons=known_failure", strict_out or "")
 
     def test_gate_off_is_explicit_and_still_reports_counts(self) -> None:
         result, _, outputs = self.run_action(explicit_gate="off")

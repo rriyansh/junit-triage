@@ -3,7 +3,30 @@
 ## Unreleased
 
 - Discover sharded JUnit reports with opt-in CLI and Action glob inputs; unmatched or overlapping inputs fail the gate with an input error.
+
 - Skip case ordering for counts-only comparisons while keeping counts, outputs, and gate decisions unchanged.
+
+- Detect missing expected test identities in otherwise valid sharded reports.
+
+- Ignore line and column shifts in Node.js ESM stack frames with local file URLs; keep raw diagnostic coordinates.
+
+- Accept top-level Node.js JUnit test cases alongside nested suites.
+
+- Treat disabled GoogleTest XML cases as skipped rather than falsely resolving baseline failures.
+
+- Explain which categories blocked the gate in human-readable reports and GitHub job summaries.
+
+- Ignore volatile goroutine IDs and frame addresses in Go panic traces so the same failure does not block CI again.
+
+- Save an optional JSON or offline HTML report directly from the composite Action without re-running the comparison.
+
+## 2.2.0 (source; not tagged)
+
+- Compare diagnostics from persistent Maven Surefire/Failsafe retries without including embedded retry logs or treating a recovered retry as a failure.
+
+- Expose blocking category IDs in CLI JSON and Action output, with separate Action counts for missing and previously failing, now-skipped tests.
+
+- Add an opt-in CLI and Action gate for previously failing tests that were only skipped in the head reports.
 
 - Ignore Node.js stack line and column shifts in absolute checkout paths with spaces.
 - Add a ten-case JUnit XML example that verifies normalized failures, real regressions, and gate behavior in the CLI and composite action.
