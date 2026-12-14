@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Treat disabled GoogleTest XML cases as skipped rather than falsely resolving baseline failures.
+
 - Explain which categories blocked the gate in human-readable reports and GitHub job summaries.
 
 - Ignore volatile goroutine IDs and frame addresses in Go panic traces so the same failure does not block CI again.

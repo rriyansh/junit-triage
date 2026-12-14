@@ -68,6 +68,30 @@ class CompareTests(unittest.TestCase):
 
 
 class CLITests(unittest.TestCase):
+    def test_googletest_suppressed_case_does_not_count_as_resolved(self):
+        cases = '<testcase classname="Checkout" name="DISABLED_Busy"'
+        self.base.write_text(
+            f'<testsuite>{cases} status="run" result="completed"><failure/></testcase>'
+            '</testsuite>',
+            encoding="utf-8",
+        )
+        for attributes in ('status="notrun" result="suppressed"', 'status="notrun"'):
+            with self.subTest(attributes=attributes):
+                self.head.write_text(
+                    f'<testsuite>{cases} {attributes}/></testsuite>', encoding="utf-8",
+                )
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    status = main([
+                        "--base", str(self.base), "--head", str(self.head),
+                        "--format", "json", "--fail-on-not-run",
+                    ])
+                report = json.loads(out.getvalue())
+                self.assertEqual(status, 1)
+                self.assertEqual(report["gate_reasons"], ["not_run"])
+                self.assertEqual(report["counts"]["resolved_failure"], 0)
+                self.assertEqual(report["cases"][0]["head"]["attempts"], {"skip": 1})
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

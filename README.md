@@ -123,6 +123,8 @@ JSON keeps `schema_version: 1` and adds normalized fingerprint IDs and their com
 
 For [Maven Surefire/Failsafe retries](https://maven.apache.org/surefire/maven-surefire-plugin/examples/rerun-failing-tests.html), diagnostics from `rerunFailure` and `rerunError` on persistently failing test cases also contribute to signature comparison. Nested retry stdout/stderr is ignored, and these diagnostic elements don’t add separate case observations. A successful retry reported as a `flakyFailure` or `flakyError` stays a pass.
 
+[GoogleTest](https://github.com/google/googletest/blob/main/docs/advanced.md#generating-an-xml-report) cases with `status="notrun"` count as skipped even without a `<skipped/>` element. If a previously failing case is now disabled, the report lists it as not run, not resolved; `--fail-on-not-run` can block CI on that result.
+
 ## Why use a CI test failure triage CLI?
 
 | | JUnit Triage | Manual CI log digging | Hosted test dashboards |

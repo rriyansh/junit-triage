@@ -131,7 +131,9 @@ class _Reader:
             if len(name) + sum(map(len, scope)) > MAX_KEY_LENGTH:
                 raise InputError(f"test identity exceeds {MAX_KEY_LENGTH} characters")
             self.case_key = CaseKey("class" if has_class else "suite", scope, name)
-            self.status = Status.PASS
+            # GoogleTest writes disabled tests with status="notrun" and no
+            # <skipped/> child. A real failure/error child still takes precedence.
+            self.status = Status.SKIP if attributes.get("status") == "notrun" else Status.PASS
             self.case_details.clear()
             self.incomplete_case = False
             self.case_has_rerun = False
