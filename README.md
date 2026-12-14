@@ -2,6 +2,8 @@
 
 **Did this pull request break a test, or was it already failing?** Give JUnit Triage the baseline and current JUnit XML reports. It separates new regressions from known failures, fixes, and missing cases. Run it locally or use it as a CI gate without credentials, runtime dependencies, or report uploads.
 
+Read the [JUnit Triage case study](https://iamreyansh.online/projects/junit-triage) for a worked regression example, or find more tools on [Reyansh Dixit’s GitHub profile](https://github.com/rriyansh).
+
 [![CI](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/rriyansh/junit-triage/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/rriyansh/junit-triage)](https://github.com/rriyansh/junit-triage/releases)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
