@@ -1,6 +1,8 @@
 # JUnit Triage
 
-**Did this pull request break a test, or was it already failing?** Give JUnit Triage the baseline and current JUnit XML reports. It separates new regressions from known failures, fixes, and missing cases. Run it locally or use it as a CI gate without credentials, runtime dependencies, or report uploads.
+**A green CI run can still be missing tests.** JUnit Triage compares baseline and current JUnit XML to distinguish new regressions from known failures and fixes. Give it an independent list of expected tests and it can also fail a run when an expected identity is absent from every shard, even if all reported tests passed.
+
+Run it as a dependency-free Python CLI or GitHub Action. XML stays in your environment; no credentials or report uploads are required.
 
 Read the [JUnit Triage case study](https://iamreyansh.online/projects/junit-triage) for a worked regression example, or find more tools on [Reyansh Dixit’s GitHub profile](https://github.com/rriyansh).
 
