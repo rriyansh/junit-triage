@@ -356,6 +356,21 @@ PYTHONPATH=src python scripts/benchmark.py --cases 200000 --repeats 3
 
 On one Linux x86-64 machine with Python 3.12.16, comparing two synthetic 200,000-case reports (22.3 MB total) took a **4.102 s median** over three untraced runs. A separate `tracemalloc` run recorded **221.82 MiB** of peak Python allocations, not total process RSS. This is a reproducible workload, not a throughput promise for arbitrary reports.
 
+### Distinguish an absent test from a skipped test
+
+A baseline case with no matching identity in any head shard is **missing**. If a
+previously failing case is present but all of its head observations are skipped,
+it is **not run**, not fixed. One passing observation is different from either
+case: check whether the report also contains failure observations before drawing
+a conclusion about inconsistent reruns.
+
+In CI, use `--fail-on-missing` when the baseline and head are meant to execute the
+same test selection. Add `--fail-on-not-run` when a previously failing case
+must not disappear behind skips. Use an independently generated
+`--expected-tests` manifest when the head is required to include specific tests,
+even if the chosen baseline did not record them. Diagnose identity mismatches
+by comparing the names and class names as emitted by the two XML reporters.
+
 ## Troubleshooting
 
 - **The example exits 1.** That's intentional. Try comparing the same baseline file against itself to see an exit of `0`.
