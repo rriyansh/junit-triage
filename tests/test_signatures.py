@@ -137,6 +137,17 @@ class SignatureTests(unittest.TestCase):
                     baseline, self.detail("", frame.replace("case.", "other.")).fingerprint
                 )
 
+    def test_node_commonjs_async_frame_coordinates_are_not_failure_identity(self):
+        trace = "Error: bad\n    at async TestContext.outer (/workspace/fixture.cjs:1:130)"
+        baseline = self.detail("", trace)
+        self.assertEqual(
+            baseline.fingerprint, self.detail("", trace.replace(":1:130", ":2:131")).fingerprint
+        )
+        self.assertEqual(baseline.trace, trace)
+        self.assertNotEqual(
+            baseline.fingerprint, self.detail("", trace.replace(".outer", ".other")).fingerprint
+        )
+
     def test_node_esm_file_url_frame_coordinates_are_not_failure_identity(self):
         trace = (
             "Error: bad\n"
