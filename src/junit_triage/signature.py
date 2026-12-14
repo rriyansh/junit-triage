@@ -65,7 +65,7 @@ def _go_traceback_line(line: str) -> str:
 
 
 def _absolute_node_location(line: str) -> str:
-    """Normalize V8 local file URLs and absolute paths with literal spaces."""
+    """Normalize V8 async, local file URL, and spaced absolute frames."""
     if not line.startswith("at "):
         return line
     location = line[3:]
@@ -78,7 +78,9 @@ def _absolute_node_location(line: str) -> str:
             return line
         frame = _NODE_ABSOLUTE_FRAME.fullmatch(wrapped[:-1])
         prefix, suffix = f"at {function} (", ")"
-    if frame is not None and (frame["path"].startswith("file:///") or " " in frame["path"]):
+    if frame is not None and (
+        location.startswith("async ") or frame["path"].startswith("file:///") or " " in frame["path"]
+    ):
         return f"{prefix}{frame['path']}:<line>{suffix}"
     return line
 
