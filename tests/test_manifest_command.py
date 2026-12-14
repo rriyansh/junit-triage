@@ -1,0 +1,70 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from junit_triage.manifest import format_expected_tests, read_expected_tests
+from junit_triage.model import CaseKey
+from junit_triage.parser import InputError
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run_cli(*args):
+    return subprocess.run(
+        [sys.executable, "-m", "junit_triage", *map(str, args)], cwd=ROOT,
+        text=True, capture_output=True, check=False,
+    )
+
+
+class ManifestCommandTests(unittest.TestCase):
+    def test_shard_roundtrip_is_deterministic_and_does_not_include_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            first, second, manifest = (base / name for name in ("first.xml", "second.xml", "expect.json"))
+            first.write_text(
+                '<testsuite><testcase classname="Shop" name="coupon[10]"><failure>private trace</failure>'
+                '</testcase></testsuite>', encoding="utf-8",
+            )
+            second.write_text(
+                '<testsuite><testcase classname="Shop" name="coupon[10]"/>'
+                '<testcase classname="Shop" name="refund"/></testsuite>', encoding="utf-8",
+            )
+            for path1, path2 in ((first, second), (second, first)):
+                run = run_cli("manifest", "--report", path1, "--report", path2, "--output", manifest)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                data = manifest.read_bytes()
+                if path1 == first:
+                    initial = data
+                else:
+                    self.assertEqual(data, initial)
+            self.assertNotIn(b"private trace", data)
+            self.assertEqual({key.name for key in read_expected_tests(manifest)}, {"coupon[10]", "refund"})
+
+            check = run_cli("--base", first, "--head", first, "--expected-tests", manifest, "--format", "json")
+            self.assertEqual(check.returncode, 1)
+            self.assertEqual(json.loads(check.stdout)["gate_reasons"], ["expected_missing"])
+
+    def test_manifest_serialization_enforces_exact_byte_limit(self):
+        keys = [CaseKey("class", ("Shop",), "rêfund"), CaseKey("class", ("Shop",), "total")]
+        output = Path("expected.json")
+        data = format_expected_tests(keys, output)
+        exact_size = len(data.encode("utf-8"))
+        with patch("junit_triage.manifest.MAX_MANIFEST_BYTES", exact_size):
+            self.assertEqual(format_expected_tests(keys, output), data)
+        with patch("junit_triage.manifest.MAX_MANIFEST_BYTES", exact_size - 1):
+            with self.assertRaisesRegex(InputError, "exceeds 4 MiB"):
+                format_expected_tests(keys, output)
+
+    def test_rejects_writing_over_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.xml"
+            original = b'<testsuite><testcase classname="A" name="x"/></testsuite>'
+            path.write_bytes(original)
+            run = run_cli("manifest", "--report", path, "--output", path)
+            self.assertEqual(run.returncode, 2)
+            self.assertIn("refusing to overwrite", run.stderr)
+            self.assertEqual(path.read_bytes(), original)

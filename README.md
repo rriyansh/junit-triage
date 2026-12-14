@@ -119,11 +119,14 @@ to require specific test identities across the union of the current XML reports:
 
 ```bash
 # Create the manifest from a known-complete reference run, not the run under test.
-junit-triage --base complete.xml --head complete.xml --format json \
-  | jq '[.cases[].identity]' > expected-tests.json
+junit-triage manifest --report complete.xml --output expected-tests.json
 junit-triage --base baseline.xml --head shard-a.xml --head shard-b.xml \
   --expected-tests expected-tests.json
 ```
+
+Repeat `--report` to include reference shards. The command on current source writes a
+sorted, deduplicated manifest without failure messages or traces; it records
+identities, not whether the tests passed. Review the test names before sharing.
 
 The manifest is a nonempty JSON array of `{"source":"class","scope":["Checkout"],"name":"test_total"}`
 identities. Use the report's exact identities, including parameterized names. Cases

@@ -1,6 +1,7 @@
-"""Read explicit, report-native test identities for completeness checks."""
+"""Read and write report-native identities for completeness checks."""
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 
 from .model import CaseKey
@@ -30,6 +31,10 @@ def read_expected_tests(path: Path) -> frozenset[CaseKey]:
         records = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
     except (UnicodeDecodeError, ValueError, RecursionError) as error:
         raise InputError(f"{path}: invalid expected-test manifest JSON") from error
+    return _validate_identities(records, path)
+
+
+def _validate_identities(records: object, path: Path) -> frozenset[CaseKey]:
     if not isinstance(records, list) or not 0 < len(records) <= MAX_OBSERVATIONS:
         raise InputError(f"{path}: expected a nonempty array of at most {MAX_OBSERVATIONS} identities")
     expected: set[CaseKey] = set()
@@ -51,3 +56,21 @@ def read_expected_tests(path: Path) -> frozenset[CaseKey]:
             raise InputError(f"{path}: duplicate expected-test identity at entry {index}")
         expected.add(key)
     return frozenset(expected)
+
+
+def format_expected_tests(keys: Iterable[CaseKey], path: Path) -> str:
+    """Serialize stable, bounded manifest JSON without test diagnostics."""
+    records = [
+        {"source": key.source, "scope": list(key.scope), "name": key.name}
+        for key in sorted(set(keys))
+    ]
+    _validate_identities(records, path)
+    size = 3
+    lines: list[str] = []
+    for record in records:
+        line = json.dumps(record, ensure_ascii=True, separators=(",", ":"))
+        size += 4 + len(line)
+        if size > MAX_MANIFEST_BYTES:
+            raise InputError(f"{path}: expected-test manifest exceeds 4 MiB")
+        lines.append(line)
+    return "[\n  " + ",\n  ".join(lines) + "\n]\n"
