@@ -47,8 +47,8 @@ def _validate_identities(records: object, path: Path) -> frozenset[CaseKey]:
                 or not isinstance(source, str)
                 or not isinstance(name, str) or not name.strip() or len(name) > MAX_LABEL_LENGTH
                 or not isinstance(scope, list) or len(scope) > MAX_DEPTH
-                or any(not isinstance(part, str) or not part or len(part) > MAX_LABEL_LENGTH for part in scope)
-                or (source == "class" and (len(scope) != 1 or not scope[0].strip()))
+                or any(not isinstance(part, str) or not part.strip() or len(part) > MAX_LABEL_LENGTH for part in scope)
+                or (source == "class" and len(scope) != 1)
                 or len(name) + sum(map(len, scope)) > MAX_KEY_LENGTH):
             raise InputError(prefix)
         key = CaseKey(source, tuple(scope), name)

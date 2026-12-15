@@ -67,6 +67,15 @@ class ManifestGateTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stdout, "")
 
+    def test_blank_suite_scope_is_an_invalid_identity(self):
+        self.manifest.write_text(json.dumps([
+            {"source": "suite", "scope": ["Checkout", "  "], "name": "first"},
+        ]), encoding="utf-8")
+        result = self.run_cli("--expected-tests", str(self.manifest))
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("invalid expected-test identity at entry 1", result.stderr)
+
     def test_composite_runner_reports_expected_missing_in_outputs(self):
         output = self.directory / "step-output.txt"
         env = {**os.environ, "JUNIT_TRIAGE_BASE": str(self.base),
