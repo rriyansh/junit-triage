@@ -9,10 +9,10 @@ class InputError(ValueError):
     """A required input is missing or invalid."""
 
 
-def report_paths(raw: str, name: str) -> list[str]:
+def report_paths(raw: str, name: str, *, required: bool = True) -> list[str]:
     # Only LF is a separator; splitlines() also splits valid filename characters.
     paths = [line.strip() for line in raw.split("\n") if line.strip()]
-    if not paths:
+    if required and not paths:
         raise InputError(f"'{name}' requires at least one report path")
     return paths
 
@@ -25,8 +25,13 @@ def boolean_input(raw: str, name: str) -> bool:
 
 
 def action_arguments(environ: Mapping[str, str]) -> list[str]:
-    base = report_paths(environ.get("JUNIT_TRIAGE_BASE", ""), "base")
-    head = report_paths(environ.get("JUNIT_TRIAGE_HEAD", ""), "head")
+    report_args: list[str] = []
+    for side in ("base", "head"):
+        key = f"JUNIT_TRIAGE_{side.upper()}"
+        globs = report_paths(environ.get(f"{key}_GLOB", ""), f"{side}-glob", required=False)
+        paths = report_paths(environ.get(key, ""), side, required=not globs)
+        report_args.extend(f"--{side}={path}" for path in paths)
+        report_args.extend(f"--{side}-glob={pattern}" for pattern in globs)
     fail_on_new = boolean_input(environ.get("JUNIT_TRIAGE_FAIL_ON_NEW", "true"), "fail-on-new")
     selected_gate = environ.get("JUNIT_TRIAGE_GATE", "").strip().lower()
     gate_flags = {"new": "--fail-on-new", "any": "--fail-on-any", "off": "--exit-zero"}
@@ -46,7 +51,7 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
     output = environ.get("JUNIT_TRIAGE_OUTPUT", "")
     expected = environ.get("JUNIT_TRIAGE_EXPECTED_TESTS", "")
     # Using --key=value also handles a path starting with '-'.
-    args = [*(f"--base={path}" for path in base), *(f"--head={path}" for path in head)]
+    args = report_args
     args.append(gate_flags[selected_gate] if selected_gate else (
         "--fail-on-new" if fail_on_new else "--exit-zero"
     ))

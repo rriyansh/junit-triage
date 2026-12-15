@@ -53,6 +53,18 @@ class ManifestGateTests(unittest.TestCase):
         self.assertEqual(self.run_cli(*cmd, "--exit-zero").returncode, 0)
         self.assertEqual(self.run_cli(*cmd, "--fail-on-missing").returncode, 1)
 
+    def test_manifest_gate_keeps_same_counts_with_shard_glob_and_summary_only(self):
+        detailed = self.run_cli("--expected-tests", str(self.manifest))
+        glob_summary = subprocess.run([
+            sys.executable, "-m", "junit_triage", "--base", str(self.base),
+            "--head-glob", str(self.directory / "shard-*.xml"),
+            "--expected-tests", str(self.manifest), "--format", "json", "--summary-only",
+        ], cwd=ROOT, text=True, capture_output=True, check=False)
+        self.assertEqual((glob_summary.returncode, glob_summary.stderr), (1, ""))
+        details = json.loads(detailed.stdout)
+        details.pop("cases")
+        self.assertEqual(json.loads(glob_summary.stdout), details)
+
     def test_complete_manifest_passes_even_with_baseline_only_removal(self):
         self.report("shard-b.xml", "second", "omitted")
         result = self.run_cli("--expected-tests", str(self.manifest))

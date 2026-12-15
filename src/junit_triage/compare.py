@@ -38,9 +38,11 @@ CATEGORIES = (
 
 def compare_reports(
     base: Report, head: Report, *, expected: frozenset[CaseKey] = frozenset(),
+    ordered: bool = True,
 ) -> list[Change]:
     changes: list[Change] = []
-    for key in sorted(base.keys() | head.keys() | expected):
+    keys = base.keys() | head.keys() | expected
+    for key in sorted(keys) if ordered else keys:
         previous, current = base.get(key), head.get(key)
         if current is None:
             category = "expected_missing" if key in expected else "missing"

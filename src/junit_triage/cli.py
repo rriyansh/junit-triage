@@ -4,13 +4,14 @@ import os
 import stat
 import sys
 from collections import Counter
+from glob import iglob
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .compare import compare_reports, gate_categories
 from .manifest import format_expected_tests, read_expected_tests
-from .parser import InputError, read_report
+from .parser import MAX_FILES, InputError, read_report
 from .render import render, visible
 
 
@@ -19,6 +20,24 @@ def _version() -> str:
         return version("junit-triage")
     except PackageNotFoundError:
         return "development checkout"
+
+
+def _report_paths(paths: list[Path], patterns: list[str], side: str) -> list[Path]:
+    selected = list(paths)
+    for pattern in patterns:
+        if not pattern.strip() or "**" in pattern:
+            raise InputError(f"{side} glob must be nonempty and cannot use recursive '**'")
+        matches: list[str] = []
+        for match in iglob(pattern):
+            if len(selected) + len(matches) >= MAX_FILES:
+                raise InputError(f"{side}: at most {MAX_FILES} reports per side are supported")
+            matches.append(match)
+        if not matches:
+            raise InputError(f"{side} glob matched no reports: {pattern}")
+        selected.extend(Path(match) for match in sorted(matches))
+    if not selected:
+        raise InputError(f"{side} requires at least one report path or glob")
+    return selected
 
 
 def _write_file(path: Path, data: str, inputs: list[Path]) -> None:
@@ -106,8 +125,10 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
         prog="junit-triage", description="Compare JUnit XML reports and detect newly failing tests.",
         epilog="To save expected test identities, run junit-triage manifest --help."
     )
-    parser.add_argument("--base", type=Path, action="append", required=True, help="baseline XML; repeat for shards")
-    parser.add_argument("--head", type=Path, action="append", required=True, help="current XML; repeat for shards")
+    parser.add_argument("--base", type=Path, action="append", default=[], help="baseline XML; repeat for shards")
+    parser.add_argument("--head", type=Path, action="append", default=[], help="current XML; repeat for shards")
+    parser.add_argument("--base-glob", action="append", default=[], help="quoted baseline shard pattern; repeatable")
+    parser.add_argument("--head-glob", action="append", default=[], help="quoted current shard pattern; repeatable")
     parser.add_argument("--format", choices=("text", "markdown", "json", "pr-comment", "html"), default="text")
     parser.add_argument("--output", type=Path, help="write the result atomically to this file")
     parser.add_argument("--expected-tests", type=Path, metavar="MANIFEST",
@@ -133,17 +154,19 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
     parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
     options = parser.parse_args(argv)
     try:
-        baseline = read_report(options.base)
-        current = read_report(options.head)
+        base_paths = _report_paths(options.base, options.base_glob, "baseline")
+        head_paths = _report_paths(options.head, options.head_glob, "current")
+        baseline = read_report(base_paths)
+        current = read_report(head_paths)
         expected = read_expected_tests(options.expected_tests) if options.expected_tests is not None else frozenset()
-        changes = compare_reports(baseline, current, expected=expected)
+        changes = compare_reports(baseline, current, expected=expected, ordered=not options.summary_only)
         counts = Counter(row.category for row in changes)
         selected = gate_categories(options.gate, options.fail_on_missing, options.fail_on_not_run)
         if expected and options.gate != "zero":
             selected += ("expected_missing",)
         gate_reasons = tuple(category for category in selected if counts[category])
         blocked = bool(gate_reasons)
-        inputs = options.base + options.head
+        inputs = base_paths + head_paths
         if options.expected_tests is not None:
             inputs.append(options.expected_tests)
         conflicts = [options.output] if options.output is not None else []

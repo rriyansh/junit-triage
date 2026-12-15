@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Discover sharded JUnit reports with opt-in CLI and Action glob inputs; unmatched or overlapping inputs fail the gate with an input error.
+
+- Skip case ordering for counts-only comparisons while keeping counts, outputs, and gate decisions unchanged.
+
 - Generate expected-test manifests directly from complete JUnit reference reports.
 
 - Detect missing expected test identities in otherwise valid sharded reports.

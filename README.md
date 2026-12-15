@@ -142,12 +142,12 @@ the step exposes `expected-missing-tests` when a manifest is supplied.
 
 ### Compare sharded runs and save JSON
 
-Repeat the input flags once per report. Shell wildcards are not expanded by JUnit Triage.
+Repeat literal input flags or discover shards with quoted `--base-glob` and `--head-glob`. A pattern like `artifacts/base/*/junit.xml` matches one shard directory per `*`. Recursive `**` is not supported. Each pattern must match, and selecting a report twice is an input error. Wildcards passed to `--base` or `--head` remain literal.
 
 ```bash
 junit-triage \
-  --base artifacts/base-unit.xml --base artifacts/base-integration.xml \
-  --head artifacts/head-unit.xml --head artifacts/head-integration.xml \
+  --base-glob 'artifacts/base/*/junit.xml' \
+  --head-glob 'artifacts/head/*/junit.xml' \
   --fail-on-missing --format json --output triage.json
 ```
 
@@ -203,8 +203,10 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 
 | Action input | Required | Default | Meaning |
 | --- | --- | --- | --- |
-| `base` | Yes | None | Baseline local path, or one literal path per line for shards |
-| `head` | Yes | None | Current local path, or one literal path per line for shards |
+| `base` | Without `base-glob` | None | Baseline local path, or one literal path per line |
+| `head` | Without `head-glob` | None | Current local path, or one literal path per line |
+| `base-glob` | Without `base` | None | One baseline glob per line, e.g. `artifacts/base/*/junit.xml` (current source) |
+| `head-glob` | Without `head` | None | One current glob per line, e.g. `artifacts/head/*/junit.xml` (current source) |
 | `gate` | No | Unset | Choose `new` for new failures, `any` for any current failure, or `off` for report-only. An explicit policy overrides `fail-on-new`. |
 | `fail-on-new` | No | `true` | Legacy switch used only when `gate` is unset. `false` does not suppress invalid inputs. |
 | `fail-on-not-run` | No | `false` | Additionally fail when a previously failing case has only skipped observations in the head reports, unless the result gate is off. |
@@ -214,7 +216,7 @@ Add this step **after** you have produced or downloaded base and head JUnit file
 | `post-summary` | No | `true` | Append trace-free Markdown to the job summary; does not post a PR comment. |
 | `summary-only` | No | `false` | Show counts without test identities in the primary report and job summary. Gate and outputs are unchanged. |
 
-The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Inputs are paths, not shell commands or glob patterns.
+The Docker-free Action uses a pinned Python setup action and runs the checked-out source without installing dependencies. Literal path inputs and dedicated glob inputs are never interpreted as shell commands. The glob inputs are available in this source revision, not at `v2.1.0`.
 
 The Action exposes `new-failures`, `known-failures`, `missing-tests`, `not-run-tests`, `gate-failed`, and `gate-reasons` in later workflow steps (for example `${{ steps.triage.outputs['missing-tests'] }}`). `gate-reasons` is an empty string unless a policy blocked; otherwise it lists the applicable category IDs in this order: `new_failure`, `known_failure`, `missing`, `not_run`. Report names and diagnostics are never written to step outputs. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
 
@@ -308,7 +310,8 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 
 | Flag | Behavior |
 | --- | --- |
-| `--base PATH`, `--head PATH` | Required. Repeat either flag to compare shards. |
+| `--base PATH`, `--head PATH` | Repeat for literal report paths. Each side needs at least one path or glob. |
+| `--base-glob PATTERN`, `--head-glob PATTERN` | Repeat for shard patterns. Quote each pattern; zero matches are an input error. |
 | `--fail-on-new` | Default: gate on new failures. |
 | `--fail-on-any` | Gate on any current failure, including known failures. |
 | `--exit-zero` | Suppress result gates, including missing cases. Input and output errors still exit `2`. |
