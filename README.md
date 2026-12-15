@@ -131,6 +131,11 @@ are rejected, just as in the comparison command. The command on current source w
 sorted, deduplicated manifest without failure messages or traces; it records
 identities, not whether the tests passed. Review the test names before sharing.
 
+Keep the reviewed manifest as a versioned CI input. Generating it from the current
+shards in the same job would make missing tests disappear from the expectation
+as well. Refresh it from a separately verified complete run when test identities
+are intentionally renamed or deleted.
+
 The manifest is a nonempty JSON array of `{"source":"class","scope":["Checkout"],"name":"test_total"}`
 identities. Use the report's exact identities, including parameterized names. For
 a case with no named suite, use an empty scope array rather than a blank scope
