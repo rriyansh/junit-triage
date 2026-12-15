@@ -7,6 +7,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from junit_triage.manifest import read_expected_tests
+from junit_triage.parser import InputError
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,6 +70,25 @@ class ManifestGateTests(unittest.TestCase):
                 result = self.run_cli("--expected-tests", str(self.manifest))
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stdout, "")
+
+    def test_malformed_manifest_diagnostics_are_actionable_without_echoing_contents(self):
+        for payload, expected_error in (
+            (b"[\n  private_report_value\n]", "JSON at line 2, column 3"),
+            (b"[\n  \xff]", "not UTF-8 at byte 5"),
+            (b'[{"name":"private_report_value","name":"duplicate"}]', "duplicate object field"),
+        ):
+            with self.subTest(expected_error=expected_error):
+                self.manifest.write_bytes(payload)
+                result = self.run_cli("--expected-tests", str(self.manifest), "--exit-zero")
+                self.assertEqual((result.returncode, result.stdout), (2, ""))
+                self.assertIn("expected.json", result.stderr)
+                self.assertIn(expected_error, result.stderr)
+                self.assertNotIn("private_report_value", result.stderr)
+
+    def test_decoder_recursion_is_reported_without_a_traceback(self):
+        with patch("junit_triage.manifest.json.loads", side_effect=RecursionError):
+            with self.assertRaisesRegex(InputError, "nesting is too deep"):
+                read_expected_tests(self.manifest)
 
     def test_blank_suite_scope_is_an_invalid_identity(self):
         self.manifest.write_text(json.dumps([
