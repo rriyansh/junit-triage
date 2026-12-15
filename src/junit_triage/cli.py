@@ -29,6 +29,8 @@ def _report_paths(paths: list[Path], patterns: list[str], side: str) -> list[Pat
             raise InputError(f"{side} glob must be nonempty and cannot use recursive '**'")
         matches: list[str] = []
         for match in iglob(pattern):
+            if Path(match).is_dir():
+                continue
             if len(selected) + len(matches) >= MAX_FILES:
                 raise InputError(f"{side}: at most {MAX_FILES} reports per side are supported")
             matches.append(match)
