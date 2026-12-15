@@ -10,11 +10,15 @@ from .parser import InputError, MAX_DEPTH, MAX_KEY_LENGTH, MAX_LABEL_LENGTH, MAX
 MAX_MANIFEST_BYTES = 4 * 1024**2
 
 
+class _DuplicateManifestField(ValueError):
+    """A JSON object repeats a field name."""
+
+
 def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     values: dict[str, object] = {}
     for name, value in pairs:
         if name in values:
-            raise ValueError("Duplicate field in manifest identity")
+            raise _DuplicateManifestField("Duplicate field in manifest identity")
         values[name] = value
     return values
 
@@ -29,7 +33,17 @@ def read_expected_tests(path: Path) -> frozenset[CaseKey]:
         raise InputError(f"{path}: expected-test manifest exceeds 4 MiB")
     try:
         records = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-    except (UnicodeDecodeError, ValueError, RecursionError) as error:
+    except UnicodeDecodeError as error:
+        raise InputError(f"{path}: expected-test manifest is not UTF-8 at byte {error.start + 1}") from error
+    except json.JSONDecodeError as error:
+        raise InputError(
+            f"{path}: invalid expected-test manifest JSON at line {error.lineno}, column {error.colno}"
+        ) from error
+    except _DuplicateManifestField as error:
+        raise InputError(f"{path}: invalid expected-test manifest JSON: duplicate object field") from error
+    except RecursionError as error:
+        raise InputError(f"{path}: invalid expected-test manifest JSON: nesting is too deep") from error
+    except ValueError as error:
         raise InputError(f"{path}: invalid expected-test manifest JSON") from error
     return _validate_identities(records, path)
 
