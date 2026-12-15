@@ -103,14 +103,17 @@ def _manifest_main(argv: list[str]) -> int:
         prog="junit-triage manifest",
         description="Save expected test identities from a known-complete reference run.",
     )
-    parser.add_argument("--report", type=Path, action="append", required=True,
+    parser.add_argument("--report", type=Path, action="append", default=[],
                         help="reference XML report; repeat for shards")
+    parser.add_argument("--report-glob", action="append", default=[],
+                        help="quoted reference shard pattern; repeatable")
     parser.add_argument("--output", type=Path, required=True,
                         help="atomically write manifest JSON to this file")
     options = parser.parse_args(argv)
     try:
-        report = read_report(options.report)
-        _write_file(options.output, format_expected_tests(report, options.output), options.report)
+        paths = _report_paths(options.report, options.report_glob, "reference")
+        report = read_report(paths)
+        _write_file(options.output, format_expected_tests(report, options.output), paths)
     except (InputError, OSError) as error:
         print(f"junit-triage manifest: {visible(str(error))}", file=sys.stderr)
         return 2

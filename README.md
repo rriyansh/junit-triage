@@ -124,7 +124,10 @@ junit-triage --base baseline.xml --head shard-a.xml --head shard-b.xml \
   --expected-tests expected-tests.json
 ```
 
-Repeat `--report` to include reference shards. The command on current source writes a
+Repeat `--report` to include explicit reference shards, or let the tool discover them:
+`junit-triage manifest --report-glob 'artifacts/reference/*/junit.xml' --output expected-tests.json`.
+Literal paths and quoted globs can be mixed; empty matches, duplicates and recursive `**`
+are rejected, just as in the comparison command. The command on current source writes a
 sorted, deduplicated manifest without failure messages or traces; it records
 identities, not whether the tests passed. Review the test names before sharing.
 

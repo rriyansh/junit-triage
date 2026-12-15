@@ -48,6 +48,41 @@ class ManifestCommandTests(unittest.TestCase):
             self.assertEqual(check.returncode, 1)
             self.assertEqual(json.loads(check.stdout)["gate_reasons"], ["expected_missing"])
 
+    def test_manifest_discovers_reference_shards_and_rejects_bad_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            first = parent / "a" / "junit.xml"
+            second = parent / "b" / "junit.xml"
+            output = parent / "expected.json"
+            for path, name in ((first, "one"), (second, "two")):
+                path.parent.mkdir()
+                path.write_text(f'<testsuite><testcase classname="A" name="{name}"/></testsuite>',
+                                encoding="utf-8")
+            pattern = parent / "*" / "junit.xml"
+            for flags in (("--report-glob", pattern),
+                          ("--report", first, "--report-glob", second)):
+                run = run_cli("manifest", *flags, "--output", output)
+                self.assertEqual((run.returncode, run.stderr), (0, ""))
+                self.assertEqual({key.name for key in read_expected_tests(output)}, {"one", "two"})
+
+            baseline = output.read_bytes()
+            for flags, message in (
+                ((), "requires at least one report"),
+                (("--report-glob", parent / "*.xml"), "matched no reports"),
+                (("--report-glob", parent / "**" / "junit.xml"), "cannot use recursive"),
+                (("--report", first, "--report-glob", pattern), "supplied more than once"),
+            ):
+                with self.subTest(flags=flags):
+                    run = run_cli("manifest", *flags, "--output", output)
+                    self.assertEqual(run.returncode, 2)
+                    self.assertIn(message, run.stderr.lower())
+                    self.assertEqual(output.read_bytes(), baseline)
+            original = first.read_bytes()
+            run = run_cli("manifest", "--report-glob", pattern, "--output", first)
+            self.assertEqual(run.returncode, 2)
+            self.assertIn("refusing to overwrite", run.stderr)
+            self.assertEqual(first.read_bytes(), original)
+
     def test_manifest_serialization_enforces_exact_byte_limit(self):
         keys = [CaseKey("class", ("Shop",), "rêfund"), CaseKey("class", ("Shop",), "total")]
         output = Path("expected.json")
