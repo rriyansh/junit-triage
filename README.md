@@ -129,7 +129,9 @@ sorted, deduplicated manifest without failure messages or traces; it records
 identities, not whether the tests passed. Review the test names before sharing.
 
 The manifest is a nonempty JSON array of `{"source":"class","scope":["Checkout"],"name":"test_total"}`
-identities. Use the report's exact identities, including parameterized names. Cases
+identities. Use the report's exact identities, including parameterized names. For
+a case with no named suite, use an empty scope array rather than a blank scope
+component; blank components are invalid input (exit 2). Cases
 absent from every head shard are reported as `expected_missing` and block the
 gate even if all reported tests pass. A skipped test has a reported verdict, so
 it counts as present. Additional tests are allowed; intentional deletions from
