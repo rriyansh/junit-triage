@@ -13,6 +13,15 @@ Read the [JUnit Triage case study](https://iamreyansh.online/projects/junit-tria
 
 ![Actual fixture results: one new failure, one known failure, one resolved failure and one missing test.](docs/result-preview.svg)
 
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Runtime | Python 3.10+; standard-library CLI with no runtime dependencies |
+| Inputs and reports | JUnit XML shards and optional expected-test JSON manifests; text, Markdown, JSON, and HTML reports |
+| Packaging and integration | Setuptools wheel, `junit-triage` console command, and GitHub Actions integration |
+| Verification | `unittest`, Ruff, strict mypy, and branch coverage; installed-wheel tests on Linux, macOS, and Windows |
+
 ## Quickstart & Run Commands
 
 Python 3.10+.
