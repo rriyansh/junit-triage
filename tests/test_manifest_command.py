@@ -83,6 +83,28 @@ class ManifestCommandTests(unittest.TestCase):
             self.assertIn("refusing to overwrite", run.stderr)
             self.assertEqual(first.read_bytes(), original)
 
+    def test_manifest_glob_ignores_matching_directories_but_not_direct_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = root / "tests.xml"
+            report.write_text(
+                '<testsuite><testcase classname="A" name="one"/></testsuite>', encoding="utf-8",
+            )
+            directory = root / "output.xml"
+            directory.mkdir()
+            manifest = root / "expected.json"
+            run = run_cli("manifest", "--report-glob", root / "*.xml", "--output", manifest)
+            self.assertEqual((run.returncode, run.stderr), (0, ""))
+            self.assertEqual({key.name for key in read_expected_tests(manifest)}, {"one"})
+
+            run = run_cli("manifest", "--report-glob", root / "output.*", "--output", manifest)
+            self.assertEqual(run.returncode, 2)
+            self.assertIn("matched no reports", run.stderr)
+
+            run = run_cli("manifest", "--report", directory, "--output", manifest)
+            self.assertEqual(run.returncode, 2)
+            self.assertIn("regular file", run.stderr)
+
     def test_manifest_serialization_enforces_exact_byte_limit(self):
         keys = [CaseKey("class", ("Shop",), "rêfund"), CaseKey("class", ("Shop",), "total")]
         output = Path("expected.json")
