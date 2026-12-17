@@ -14,8 +14,8 @@ from junit_triage.cli import main
 
 
 CONTEXT = "linux-x86_64|python-3.12|default"
-SECRET = "placeholder-do-not-render"
-FAIL_A = f'<failure type="AssertionError" message="A: {SECRET}">test/sample.py:12</failure>'
+DIAGNOSTIC_MARKER = "example-diagnostic-not-for-summary"
+FAIL_A = f'<failure type="AssertionError" message="A: {DIAGNOSTIC_MARKER}">test/sample.py:12</failure>'
 FAIL_B = '<failure type="AssertionError" message="B">test/sample.py:18</failure>'
 
 
@@ -50,7 +50,7 @@ class AdvisoryCLITests(unittest.TestCase):
 
     def payload(self, process: subprocess.CompletedProcess[str]) -> dict:
         self.assertEqual(process.returncode, 0, process.stderr)
-        self.assertNotIn(SECRET, process.stdout + process.stderr)
+        self.assertNotIn(DIAGNOSTIC_MARKER, process.stdout + process.stderr)
         return json.loads(process.stdout)
 
     def test_classifies_matches_changed_signatures_and_uncertain_observations(self):
@@ -83,7 +83,7 @@ class AdvisoryCLITests(unittest.TestCase):
         self.report(self.head, case("failing", FAIL_A))
         for base, head, reason in (
             (None, CONTEXT, "missing_context"), ("  ", CONTEXT, "missing_context"),
-            (CONTEXT, "darwin-arm64|python-3.12|different " + SECRET, "different_contexts"),
+            (CONTEXT, "darwin-arm64|python-3.12|different " + DIAGNOSTIC_MARKER, "different_contexts"),
         ):
             with self.subTest(reason=reason, base=base):
                 payload = self.payload(self.compare(base_context=base, head_context=head))
@@ -103,12 +103,12 @@ class AdvisoryCLITests(unittest.TestCase):
         self.assertEqual(payload["unknown"][0]["reason"], "missing_head")
         self.report(self.head)
         self.assertEqual(self.payload(self.compare())["issues"], ["missing_head"])
-        self.head.write_text("<malformed " + SECRET, encoding="utf-8")
+        self.head.write_text("<malformed " + DIAGNOSTIC_MARKER, encoding="utf-8")
         bad = self.compare()
         self.assertEqual(bad.returncode, 2)
         self.assertIn("head XML report is invalid", bad.stderr)
         self.assertEqual(bad.stdout, "")
-        self.assertNotIn(SECRET, bad.stderr)
+        self.assertNotIn(DIAGNOSTIC_MARKER, bad.stderr)
 
     def test_module_entry_point_reports_incompatible_context_without_blocking(self):
         self.report(self.base, case("failing", FAIL_A))
@@ -139,4 +139,4 @@ class AdvisoryCLITests(unittest.TestCase):
         self.assertIn("Existing: 13", result.stdout)
         self.assertIn("rows omitted from Markdown", result.stdout)
         self.assertLessEqual(len(result.stdout.encode("utf-8")), 60_000)
-        self.assertNotIn(SECRET, result.stdout)
+        self.assertNotIn(DIAGNOSTIC_MARKER, result.stdout)
