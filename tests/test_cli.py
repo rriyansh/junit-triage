@@ -115,6 +115,17 @@ class CLITests(unittest.TestCase):
         self.assertTrue(data["gate_failed"])
         self.assertEqual(data["counts"]["new_failure"], 1)
 
+    def test_oversized_literal_selection_fails_before_glob_expansion(self):
+        from junit_triage.parser import MAX_FILES
+
+        with redirect_stderr(io.StringIO()) as err:
+            code = main(
+                ["--base", str(self.base)] * (MAX_FILES + 1)
+                + ["--base-glob", str(self.base.with_name("no-report-*")), "--head", str(self.head)]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn(f"baseline: at most {MAX_FILES} reports", err.getvalue())
+
     def test_no_new_failure_exits_zero(self):
         self.base.write_bytes(self.head.read_bytes())
         code, text, _ = self.invoke()
