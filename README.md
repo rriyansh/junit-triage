@@ -320,6 +320,7 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 | --- | --- |
 | `--base PATH`, `--head PATH` | Repeat for literal report paths. Each side needs at least one path or glob. |
 | `--base-glob PATTERN`, `--head-glob PATTERN` | Repeat for shard patterns. Quote each nonrecursive pattern so the CLI can expand it. Zero matching files are an input error; matching directories are ignored. |
+| `--expected-tests MANIFEST` | Require each identity from a known-complete reference manifest to appear in the head. See `junit-triage manifest --help` to generate it. `--exit-zero` disables this gate, not manifest validation. |
 | `--fail-on-new` | Default: gate on new failures. |
 | `--fail-on-any` | Gate on any current failure, including known failures. |
 | `--exit-zero` | Suppress result gates, including missing cases. Input and output errors still exit `2`. |
