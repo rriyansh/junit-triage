@@ -1,5 +1,7 @@
 """Translate composite action inputs into argv without executing shell syntax."""
 from collections.abc import Mapping
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import sys
@@ -76,17 +78,68 @@ def action_arguments(environ: Mapping[str, str]) -> list[str]:
     return args
 
 
+def advisory_arguments(environ: Mapping[str, str]) -> tuple[list[str], list[Path], bool]:
+    if any(environ.get(key, "").strip() for key in (
+        "JUNIT_TRIAGE_BASE_GLOB", "JUNIT_TRIAGE_HEAD_GLOB",
+        "JUNIT_TRIAGE_GATE", "JUNIT_TRIAGE_EXPECTED_TESTS", "JUNIT_TRIAGE_OUTPUT",
+    )) or any((
+        not boolean_input(environ.get("JUNIT_TRIAGE_FAIL_ON_NEW", "true"), "fail-on-new"),
+        boolean_input(environ.get("JUNIT_TRIAGE_FAIL_ON_MISSING", "false"), "fail-on-missing"),
+        boolean_input(environ.get("JUNIT_TRIAGE_FAIL_ON_NOT_RUN", "false"), "fail-on-not-run"),
+        boolean_input(environ.get("JUNIT_TRIAGE_SUMMARY_ONLY", "false"), "summary-only"),
+        environ.get("JUNIT_TRIAGE_FORMAT", "text").strip().lower() not in ("text", "markdown"),
+    )):
+        raise InputError("advisory mode does not accept gate, shard, or output options")
+    reports = []
+    for side in ("base", "head"):
+        paths = report_paths(environ.get(f"JUNIT_TRIAGE_{side.upper()}", ""), side)
+        if len(paths) != 1:
+            raise InputError(f"advisory mode requires exactly one '{side}' report path")
+        reports.extend(paths)
+    args = [
+        "compare",
+        "--format=markdown",
+        f"--base-context={environ.get('JUNIT_TRIAGE_BASE_CONTEXT', '')}",
+        f"--head-context={environ.get('JUNIT_TRIAGE_HEAD_CONTEXT', '')}",
+        "--",
+        *reports,
+    ]
+    post_summary = boolean_input(environ.get("JUNIT_TRIAGE_POST_SUMMARY", "true"), "post-summary")
+    return args, [Path(path) for path in reports], post_summary
+
+
 def main() -> int:
+    # Embed the CLI's source, not a package from the consumer's working directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from junit_triage.cli import InputError as CliInputError
+    from junit_triage.cli import _append_github, _github_path
+    from junit_triage.cli import main as cli_main
+
     try:
-        args = action_arguments(os.environ)
+        mode = os.environ.get("JUNIT_TRIAGE_MODE", "gate").strip().lower()
+        if mode == "gate":
+            return cli_main(action_arguments(os.environ), github_outputs=True)
+        if mode != "advisory":
+            raise InputError("'mode' must be gate or advisory")
+        args, inputs, post_summary = advisory_arguments(os.environ)
+        # Include missing input paths in the collision check without requiring
+        # them to exist: a missing artifact is a valid advisory outcome.
+        output_file = os.environ.get("GITHUB_OUTPUT", "").strip()
+        conflicts = [*inputs, Path(output_file)] if output_file else inputs
+        summary = _github_path("GITHUB_STEP_SUMMARY", [], conflicts) if post_summary else None
+        with redirect_stdout(StringIO()) as report:
+            status = cli_main(args)
+        if status == 0 and summary is not None:
+            _append_github(summary, report.getvalue(),
+                           [path for path in inputs if path.exists()], "GITHUB_STEP_SUMMARY")
+        return status
     except InputError as error:
         print(f"junit-triage action: {error}", file=sys.stderr)
         return 2
-    # Embed the CLI's source, not a package from the consumer's working directory.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-    from junit_triage.cli import main as cli_main
-
-    return cli_main(args, github_outputs=True)
+    except (CliInputError, OSError):
+        print("junit-triage action: could not append to a safe GITHUB_STEP_SUMMARY file",
+              file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

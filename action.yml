@@ -4,6 +4,15 @@ branding:
   icon: check-circle
   color: purple
 inputs:
+  mode:
+    description: Use gate for existing CI policies or advisory for a context-checked Markdown summary.
+    default: gate
+  base-context:
+    description: Advisory baseline execution label. An empty label makes all comparisons unknown.
+    default: ''
+  head-context:
+    description: Advisory current execution label. Match the baseline label only for like-for-like runs.
+    default: ''
   base:
     description: Baseline JUnit XML paths, one per line. Required unless base-glob is provided.
     required: false
@@ -33,7 +42,7 @@ inputs:
     description: Also gate on previous failures that were only skipped in the current reports unless gate is off.
     default: 'false'
   format:
-    description: Report format (text, markdown, json, or html). The job summary stays Markdown.
+    description: Gate-mode report format (text, markdown, json, or html). Advisory summaries are always Markdown.
     default: text
   output:
     description: Optional report file path. Parent directory must exist; use an artifact upload step to retain it.
@@ -78,6 +87,9 @@ runs:
       shell: bash
       env:
         JUNIT_TRIAGE_ACTION_PATH: ${{ github.action_path }}
+        JUNIT_TRIAGE_MODE: ${{ inputs.mode }}
+        JUNIT_TRIAGE_BASE_CONTEXT: ${{ inputs['base-context'] }}
+        JUNIT_TRIAGE_HEAD_CONTEXT: ${{ inputs['head-context'] }}
         JUNIT_TRIAGE_BASE: ${{ inputs.base }}
         JUNIT_TRIAGE_HEAD: ${{ inputs.head }}
         JUNIT_TRIAGE_BASE_GLOB: ${{ inputs['base-glob'] }}

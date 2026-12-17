@@ -237,7 +237,7 @@ class _Reader:
             self.case_key = None
 
 
-def read_report(paths: Iterable[Path]) -> Report:
+def read_report(paths: Iterable[Path], *, allow_empty: bool = False) -> Report:
     """Merge shards; repeated logical cases are kept as separate observations."""
     report: Report = {}
     seen: set[Path] = set()
@@ -293,6 +293,6 @@ def read_report(paths: Iterable[Path]) -> Report:
             total_retained = reader.retained_chars
         except (InputError, OSError, RuntimeError, expat.ExpatError) as error:
             raise InputError(f"{path}: {error}") from error
-    if not report:
+    if not report and not allow_empty:
         raise InputError("report group contains no test cases")
     return report

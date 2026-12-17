@@ -7,7 +7,91 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scripts.action_runner import InputError, action_arguments, boolean_input, report_paths
+from scripts.action_runner import InputError, action_arguments, advisory_arguments, boolean_input, report_paths
+
+
+class AdvisoryActionTests(unittest.TestCase):
+    def test_literal_paths_and_labels_are_forwarded_only_as_argv(self) -> None:
+        args, inputs, summary = advisory_arguments({
+            "JUNIT_TRIAGE_BASE": "--base file.xml",
+            "JUNIT_TRIAGE_HEAD": "head file.xml",
+            "JUNIT_TRIAGE_BASE_CONTEXT": "linux Python 3.12",
+        })
+        self.assertEqual(args, [
+            "compare", "--format=markdown", "--base-context=linux Python 3.12",
+            "--head-context=", "--", "--base file.xml", "head file.xml",
+        ])
+        self.assertEqual(inputs, [Path("--base file.xml"), Path("head file.xml")])
+        self.assertTrue(summary)
+
+    def test_rejects_multiple_reports_or_gate_flags(self) -> None:
+        baseline = {"JUNIT_TRIAGE_BASE": "a.xml", "JUNIT_TRIAGE_HEAD": "b.xml"}
+        for additional, message in (
+            ({"JUNIT_TRIAGE_BASE": "a.xml\nmore.xml"}, "exactly one 'base' report path"),
+            ({"JUNIT_TRIAGE_GATE": "new"}, "does not accept gate"),
+            ({"JUNIT_TRIAGE_HEAD_GLOB": "*.xml"}, "does not accept gate"),
+            ({"JUNIT_TRIAGE_FORMAT": "html"}, "does not accept gate"),
+        ):
+            with self.subTest(additional=additional), self.assertRaisesRegex(InputError, message):
+                advisory_arguments({**baseline, **additional})
+
+    def test_runner_appends_advisory_without_logs_or_gate_outputs(self) -> None:
+        runner = Path(__file__).resolve().parents[1] / "scripts" / "action_runner.py"
+        with TemporaryDirectory() as directory:
+            workdir = Path(directory)
+            base, head = workdir / "--base.xml", workdir / "head file.xml"
+            base.write_text('<testsuite><testcase classname="Example" name="checkout"/></testsuite>',
+                            encoding="utf-8")
+            head.write_text(
+                '<testsuite><testcase classname="Example" name="checkout">'
+                '<failure message="fixture failed">PRIVATE_STACK_FIXTURE</failure>'
+                '</testcase></testsuite>',
+                encoding="utf-8",
+            )
+            summary = workdir / "summary.md"
+            outputs = workdir / "outputs.txt"
+            outputs.write_text("prior=kept\n", encoding="utf-8")
+            summary.write_text("Prior summary\n", encoding="utf-8")
+            env = {
+                **os.environ,
+                "JUNIT_TRIAGE_MODE": "advisory",
+                "JUNIT_TRIAGE_BASE": base.name,
+                "JUNIT_TRIAGE_HEAD": head.name,
+                "JUNIT_TRIAGE_BASE_CONTEXT": "Linux Python 3.12",
+                "JUNIT_TRIAGE_HEAD_CONTEXT": "Linux Python 3.12",
+                "JUNIT_TRIAGE_POST_SUMMARY": "true",
+                "GITHUB_STEP_SUMMARY": str(summary),
+                "GITHUB_OUTPUT": str(outputs),
+            }
+
+            def run(**overrides: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [sys.executable, "-I", str(runner)], cwd=workdir, capture_output=True,
+                    encoding="utf-8", timeout=10, check=False, env={**env, **overrides},
+                )
+
+            result = run()
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+            body = summary.read_text(encoding="utf-8")
+            self.assertTrue(body.startswith("Prior summary\n"))
+            self.assertIn("## Was Main Already Red?", body)
+            self.assertIn("checkout", body)
+            self.assertNotIn("PRIVATE_STACK_FIXTURE", body)
+            self.assertEqual(outputs.read_text(encoding="utf-8"), "prior=kept\n")
+
+            # A missing artifact remains advisory rather than making the
+            # summary append try to stat a path that doesn't exist.
+            result = run(JUNIT_TRIAGE_BASE="missing.xml", JUNIT_TRIAGE_BASE_CONTEXT="")
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+            self.assertIn("Unknown", summary.read_text(encoding="utf-8")[len(body):])
+
+            original = head.read_bytes()
+            result = run(GITHUB_STEP_SUMMARY=str(head))
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(head.read_bytes(), original)
+            result = run(GITHUB_STEP_SUMMARY=str(outputs))
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(outputs.read_text(encoding="utf-8"), "prior=kept\n")
 
 
 class ActionArgumentsTests(unittest.TestCase):
