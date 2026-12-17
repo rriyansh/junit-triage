@@ -319,7 +319,7 @@ Keep only the current run's native XML under `artifacts/current` for CircleCI's 
 | Flag | Behavior |
 | --- | --- |
 | `--base PATH`, `--head PATH` | Repeat for literal report paths. Each side needs at least one path or glob. |
-| `--base-glob PATTERN`, `--head-glob PATTERN` | Repeat for shard patterns. Quote each pattern; zero matches are an input error. |
+| `--base-glob PATTERN`, `--head-glob PATTERN` | Repeat for shard patterns. Quote each nonrecursive pattern so the CLI can expand it. Zero matching files are an input error; matching directories are ignored. |
 | `--fail-on-new` | Default: gate on new failures. |
 | `--fail-on-any` | Gate on any current failure, including known failures. |
 | `--exit-zero` | Suppress result gates, including missing cases. Input and output errors still exit `2`. |
