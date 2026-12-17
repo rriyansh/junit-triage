@@ -202,3 +202,31 @@ jobs:
           test "$NEW" = 3
           test "$KNOWN" = 4
           test "$GATE" = false
+
+      - name: Summarize a regression without using the gate
+        id: advisory
+        uses: ./
+        with:
+          mode: advisory
+          base: examples/baseline.xml
+          head: examples/current.xml
+          base-context: ubuntu-latest-python-3.12-fixture
+          head-context: ubuntu-latest-python-3.12-fixture
+      - name: Reject multiple advisory baseline paths
+        id: invalid_advisory
+        continue-on-error: true
+        uses: ./
+        with:
+          mode: advisory
+          base: |
+            examples/baseline.xml
+            examples/current.xml
+          head: examples/current.xml
+      - name: Verify the advisory action is not a gate
+        shell: bash
+        env:
+          GATE_FAILED: ${{ steps.advisory.outputs['gate-failed'] }}
+          INVALID_ADVISORY: ${{ steps.invalid_advisory.outcome }}
+        run: |
+          test -z "$GATE_FAILED"
+          test "$INVALID_ADVISORY" = failure

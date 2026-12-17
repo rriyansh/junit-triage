@@ -228,6 +228,47 @@ The Docker-free Action uses a pinned Python setup action and runs the checked-ou
 
 The Action exposes `new-failures`, `known-failures`, `missing-tests`, `not-run-tests`, `gate-failed`, and `gate-reasons` in later workflow steps (for example `${{ steps.triage.outputs['missing-tests'] }}`). `gate-reasons` is an empty string unless a policy blocked; otherwise it lists the applicable category IDs in this order: `new_failure`, `known_failure`, `missing`, `not_run`. Report names and diagnostics are never written to step outputs. Counts are set on valid comparisons even when the gate blocks; use `if: always()` for follow-up steps that must run after a failed gate. Invalid inputs fail without publishing result outputs.
 
+### Was main already red? (advisory)
+
+Use this mode when you want a job summary, not a CI gate. Provide one local
+XML file per side and label the test environments. Use the same label only
+when OS, language runtime, test selection and configuration are comparable.
+Include relevant runtime and dependency versions in the label; a matching
+string records your assertion and does not verify CI provenance.
+
+```yaml
+- name: Check whether main was already red
+  uses: rriyansh/junit-triage@<reviewed-commit-sha>
+  with:
+    mode: advisory
+    base: artifacts/base-junit.xml
+    head: artifacts/head-junit.xml
+    base-context: ubuntu-24.04-python-3.12-unit-default
+    head-context: ubuntu-24.04-python-3.12-unit-default
+```
+
+Replace the placeholder with a reviewed commit that includes advisory mode.
+Use `uses: ./` when testing from a checkout of this repository. If either
+label is blank or the labels differ, do not assume the failures are
+comparable. A missing or unobserved test is not proof it passed on main.
+Advisory writes trace-free Markdown to the current Actions job summary,
+not a PR comment or artifact. It never posts raw diagnostics, needs no API
+token or upload, and does not provide a merge recommendation. It leaves the
+regular Action's gate outputs unset. Invalid options or unreadable input
+still fail the step; an ordinary New, Existing, or Unknown result does not.
+See [how to interpret the advisory](docs/interpret-ci-advisory.md) before
+using the summary in review.
+
+Use a single literal path per side, and leave the gate, shard and custom
+output options unset in advisory mode. The default `mode: gate` is unchanged.
+To save a machine-readable advisory report locally instead, use the CLI:
+
+```sh
+junit-triage compare artifacts/base-junit.xml artifacts/head-junit.xml \
+  --base-context ubuntu-24.04-python-3.12-unit-default \
+  --head-context ubuntu-24.04-python-3.12-unit-default --format json
+```
+
 ### Keep a report artifact when the gate fails
 
 On current source, add `format: json` and `output: triage.json` under the triage step's

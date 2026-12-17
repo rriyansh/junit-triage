@@ -9,8 +9,10 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from .advisory import classify, render_advisory
 from .compare import compare_reports, gate_categories
 from .manifest import format_expected_tests, read_expected_tests
+from .model import Report
 from .parser import MAX_FILES, InputError, read_report
 from .render import render, visible
 
@@ -124,10 +126,70 @@ def _manifest_main(argv: list[str]) -> int:
     return 0
 
 
+def _advisory_report(path: Path, side: str) -> Report | None:
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise InputError(f"{side} XML report could not be read") from error
+    try:
+        return read_report([path], allow_empty=True) or None
+    except InputError as error:
+        # The parser diagnostic may contain local paths or report content.
+        raise InputError(f"{side} XML report is invalid or unreadable") from error
+
+
+def _compare_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="junit-triage compare",
+        description="Advise whether head failures were already present in a comparable baseline run.",
+    )
+    parser.add_argument("base_xml", type=Path, metavar="BASE_XML")
+    parser.add_argument("head_xml", type=Path, metavar="HEAD_XML")
+    for side in ("base", "head"):
+        parser.add_argument(f"--{side}-context", default="",
+                            help="same label for comparable runner OS, architecture, runtime and test configuration")
+    parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    options = parser.parse_args(argv)
+    try:
+        baseline = _advisory_report(options.base_xml, "baseline")
+        head = _advisory_report(options.head_xml, "head")
+        issues = []
+        if baseline is None:
+            issues.append("missing_baseline")
+        if head is None:
+            issues.append("missing_head")
+        if not options.base_context.strip() or not options.head_context.strip():
+            issues.append("missing_context")
+        elif options.base_context != options.head_context:
+            issues.append("different_contexts")
+        if baseline is not None and head is not None and options.base_xml.samefile(options.head_xml):
+            issues.append("same_report")
+        _write_stdout(render_advisory(classify(baseline, head, issues), issues, options.format))
+    except (InputError, OSError) as error:
+        message = str(error) if isinstance(error, InputError) else "could not read inputs or write the advisory"
+        print(f"junit-triage compare: {message}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _write_stdout(report: str) -> None:
+    # Pipe Unicode consistently, including Windows redirected output.
+    stream = getattr(sys.stdout, "buffer", None)
+    if stream is None:
+        sys.stdout.write(report)
+    else:
+        stream.write(report.encode("utf-8"))
+        stream.flush()
+
+
 def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not github_outputs and argv[:1] == ["manifest"]:
         return _manifest_main(argv[1:])
+    if not github_outputs and argv[:1] == ["compare"]:
+        return _compare_main(argv[1:])
     parser = argparse.ArgumentParser(
         prog="junit-triage", description="Compare JUnit XML reports and detect newly failing tests.",
         epilog="To save expected test identities, run junit-triage manifest --help."
@@ -207,13 +269,7 @@ def main(argv: list[str] | None = None, *, github_outputs: bool = False) -> int:
                 outputs += f"expected-missing-tests={counts['expected_missing']}\n"
             _append_github(outputs_path, outputs, inputs, "GITHUB_OUTPUT")
         if not options.output:
-            # Pipe the Unicode report consistently, including Windows redirected output.
-            stream = getattr(sys.stdout, "buffer", None)
-            if stream is None:
-                sys.stdout.write(report)
-            else:
-                stream.write(report.encode("utf-8"))
-                stream.flush()
+            _write_stdout(report)
     except BrokenPipeError:
         # Detach the closed pipe so interpreter shutdown does not retry the flush.
         try:
