@@ -23,6 +23,8 @@ def _version() -> str:
 
 
 def _report_paths(paths: list[Path], patterns: list[str], side: str) -> list[Path]:
+    if len(paths) > MAX_FILES:
+        raise InputError(f"{side}: at most {MAX_FILES} reports per side are supported")
     selected = list(paths)
     for pattern in patterns:
         if not pattern.strip() or "**" in pattern:
