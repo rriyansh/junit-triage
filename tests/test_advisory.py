@@ -120,6 +120,42 @@ class AdvisoryCLITests(unittest.TestCase):
         )
         self.assertEqual(self.payload(result)["unknown"][0]["reason"], "different_contexts")
 
+    def test_module_entry_point_combines_shards_and_reports_missing_shards(self):
+        self.report(self.base, case("control"))
+        self.report(self.head, case("control"))
+        base_extra = self.base.with_name("base-2.xml")
+        head_extra = self.head.with_name("head-2.xml")
+        self.report(base_extra, case("slow"), case("existing", FAIL_A))
+        self.report(head_extra, case("slow", FAIL_A), case("existing", FAIL_A))
+        args = [
+            sys.executable, "-m", "junit_triage", "compare", str(self.base), str(self.head),
+            "--base-shard", str(base_extra), "--head-shard", str(head_extra),
+            "--base-context", CONTEXT, "--head-context", CONTEXT, "--format", "json",
+        ]
+        result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", check=False)
+        payload = self.payload(result)
+        self.assertEqual(payload["counts"], {"new": 1, "existing": 1, "unknown": 0})
+
+        base_extra.unlink()
+        result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", check=False)
+        payload = self.payload(result)
+        self.assertEqual(payload["issues"], ["missing_baseline"])
+        self.assertEqual(payload["counts"], {"new": 0, "existing": 0, "unknown": 2})
+
+    def test_reused_shard_invalidates_independent_baseline_evidence(self):
+        self.report(self.base, case("new"))
+        self.report(self.head, case("new", FAIL_A))
+        shard = self.base.with_name("shared.xml")
+        self.report(shard, case("control"))
+        result = self.cli(
+            "compare", str(self.base), str(self.head), "--base-shard", str(shard),
+            "--head-shard", str(shard), "--base-context", CONTEXT, "--head-context", CONTEXT,
+            "--format", "json",
+        )
+        payload = self.payload(result)
+        self.assertEqual(payload["issues"], ["same_report"])
+        self.assertEqual(payload["unknown"][0]["reason"], "same_report")
+
     def test_same_report_is_not_independent_baseline_evidence(self):
         self.report(self.base, case("failing", FAIL_A))
         self.head = self.base
