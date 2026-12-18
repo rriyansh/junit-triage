@@ -11,8 +11,8 @@ from .render import COMMENT_BYTES, _escape_markdown
 Category = Literal["new", "existing", "unknown"]
 CATEGORIES: tuple[Category, ...] = ("new", "existing", "unknown")
 REASONS = {
-    "missing_baseline": "No baseline test observations were available.",
-    "missing_head": "No head test observations were available.",
+    "missing_baseline": "Baseline test observations are missing or incomplete.",
+    "missing_head": "Head test observations are missing or incomplete.",
     "missing_context": "A run context label was not provided.",
     "different_contexts": "The run context labels differ.",
     "same_report": "Both inputs refer to the same report file.",

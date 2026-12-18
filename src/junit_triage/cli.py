@@ -126,18 +126,34 @@ def _manifest_main(argv: list[str]) -> int:
     return 0
 
 
-def _advisory_report(path: Path, side: str) -> Report | None:
+def _advisory_report(
+    paths: list[Path], side: str
+) -> tuple[Report | None, bool, set[tuple[int, int]], set[Path]]:
+    if len(paths) > MAX_FILES:
+        raise InputError(f"{side}: at most {MAX_FILES} reports are supported")
+
+    present, file_ids, resolved = [], set(), set()
+    missing = False
+    for path in paths:
+        try:
+            canonical = path.resolve(strict=True)
+            info = canonical.stat()
+        except FileNotFoundError:
+            missing = True
+            continue
+        except (OSError, RuntimeError) as error:
+            raise InputError(f"{side} XML report could not be read") from error
+        present.append(canonical)
+        resolved.add(canonical)
+        if info.st_ino:
+            file_ids.add((info.st_dev, info.st_ino))
+
     try:
-        path.stat()
-    except FileNotFoundError:
-        return None
-    except OSError as error:
-        raise InputError(f"{side} XML report could not be read") from error
-    try:
-        return read_report([path], allow_empty=True) or None
+        report = read_report(present, allow_empty=True) or None
     except InputError as error:
         # The parser diagnostic may contain local paths or report content.
         raise InputError(f"{side} XML report is invalid or unreadable") from error
+    return report, missing or report is None, file_ids, resolved
 
 
 def _compare_main(argv: list[str]) -> int:
@@ -148,23 +164,29 @@ def _compare_main(argv: list[str]) -> int:
     parser.add_argument("base_xml", type=Path, metavar="BASE_XML")
     parser.add_argument("head_xml", type=Path, metavar="HEAD_XML")
     for side in ("base", "head"):
+        parser.add_argument(f"--{side}-shard", type=Path, action="append", default=[],
+                            metavar="XML", help="additional report for this run; repeat for shards")
         parser.add_argument(f"--{side}-context", default="",
                             help="same label for comparable runner OS, architecture, runtime and test configuration")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     options = parser.parse_args(argv)
     try:
-        baseline = _advisory_report(options.base_xml, "baseline")
-        head = _advisory_report(options.head_xml, "head")
+        baseline, missing_base, base_ids, base_paths = _advisory_report(
+            [options.base_xml, *options.base_shard], "baseline"
+        )
+        head, missing_head, head_ids, head_paths = _advisory_report(
+            [options.head_xml, *options.head_shard], "head"
+        )
         issues = []
-        if baseline is None:
+        if missing_base:
             issues.append("missing_baseline")
-        if head is None:
+        if missing_head:
             issues.append("missing_head")
         if not options.base_context.strip() or not options.head_context.strip():
             issues.append("missing_context")
         elif options.base_context != options.head_context:
             issues.append("different_contexts")
-        if baseline is not None and head is not None and options.base_xml.samefile(options.head_xml):
+        if base_ids & head_ids or base_paths & head_paths:
             issues.append("same_report")
         _write_stdout(render_advisory(classify(baseline, head, issues), issues, options.format))
     except (InputError, OSError) as error:

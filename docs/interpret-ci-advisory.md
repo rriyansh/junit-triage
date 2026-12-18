@@ -24,6 +24,19 @@ baseline after the fact. The tool checks label equality; it cannot verify the
 environment itself or tell whether an artifact was archived under the right
 revision.
 
+For sharded jobs, pass the first report from each run as the two positional
+arguments and repeat `--base-shard` or `--head-shard` for the remaining reports:
+
+```sh
+junit-triage compare base-1.xml head-1.xml \
+  --base-shard base-2.xml --head-shard head-2.xml \
+  --base-context linux-py312 --head-context linux-py312
+```
+
+List every expected artifact, including a missing shard's expected path. A
+missing input or a shard reused on both sides makes the advisory uncertain.
+Duplicate test identities across shards stay ambiguous.
+
 Keep the normal test and merge rules in place. The GitHub Action's advisory mode
 writes a summary from the local reports, not raw failure messages or stack
 traces. For fork submissions, use a read-only token and don't expose secrets to
